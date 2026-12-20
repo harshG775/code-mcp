@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq } from "drizzle-orm";
 import { realpath, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { MCP_RESOURCE } from "#/packages/auth/auth";
@@ -52,6 +53,9 @@ export const createWorkspace = createServerFn({ method: "POST" })
             throw new Error("That folder does not exist on the server.");
         });
         if (!(await stat(folder)).isDirectory()) throw new Error("That path is not a folder.");
+        if (folder === path.parse(folder).root || folder === (await realpath(os.homedir()))) {
+            throw new Error("Pick a project folder, not a drive root or your whole home folder.");
+        }
 
         const [created] = await db
             .insert(workspace)

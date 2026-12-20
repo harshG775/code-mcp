@@ -3,12 +3,14 @@ import { glob as fsGlob, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { resolveExecutable } from "./executables";
+import { findMatches } from "./grep-matcher";
+import { isSecretFile } from "./protected-paths";
 import { run } from "./result";
 import { isInside, relativeToWorkspace, resolveInWorkspace, type WorkspaceContext } from "./workspace";
 
 const EXCLUDE = ["**/node_modules", "**/.git"];
 const GLOB_CAP = 100;
-const GREP_MAX_FILE_BYTES = 2 * 1024 * 1024;
 const GREP_DEFAULT_LIMIT = 250;
 
 /** A glob without a slash matches file names at any depth, like ripgrep's --glob. */
@@ -22,8 +24,18 @@ const SKIPPED_DIRS = new Set(["node_modules", ".git"]);
 function gitFiles(cwd: string): Promise<string[] | null> {
     return new Promise((resolve) => {
         execFile(
-            "git",
-            ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            resolveExecutable("git"),
+            // Repo config can name programs for git to run; turn off the one ls-files would honour.
+            [
+                "-c",
+                "core.fsmonitor=false",
+                "--no-optional-locks",
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
             { cwd, maxBuffer: 256 * 1024 * 1024, windowsHide: true },
             (error, stdout) => resolve(error ? null : stdout.split("\0").filter(Boolean)),
         );
@@ -128,35 +140,36 @@ export function registerSearchTools(server: McpServer, { getRoot }: WorkspaceCon
         }) =>
             run(async () => {
                 const root = await getRoot();
-                const regex = new RegExp(pattern, case_insensitive ? "i" : "");
+                const flags = case_insensitive ? "i" : "";
+                new RegExp(pattern, flags); // Reject an invalid pattern here, before any file is touched.
                 const base = await resolveInWorkspace(root, target);
                 const files = (await stat(base)).isFile() ? [base] : await listFiles(base, grepPattern(fileGlob));
 
                 const realRoot = await realpath(root);
-                const out: string[] = [];
-                let truncated = false;
-
+                const searchable: string[] = [];
                 for (const abs of files) {
+                    if (isSecretFile(path.basename(abs))) continue;
+                    if (!(await stat(abs).catch(() => null))?.isFile()) continue;
+                    if (await isRealInside(realRoot, abs)) searchable.push(abs);
+                }
+
+                // One more than the limit, so we can tell whether results were cut off.
+                const matches = await findMatches(searchable, pattern, flags, head_limit + 1);
+                const out: string[] = [];
+                let truncated = matches.size > head_limit;
+
+                for (const [abs, hits] of matches) {
                     if (out.length >= head_limit) {
                         truncated = true;
                         break;
                     }
-                    const info = await stat(abs).catch(() => null);
-                    if (!info?.isFile() || info.size > GREP_MAX_FILE_BYTES) continue;
-                    if (!(await isRealInside(realRoot, abs))) continue;
-                    const buffer = await readFile(abs).catch(() => null);
-                    if (!buffer || buffer.subarray(0, 8000).includes(0)) continue;
-
-                    const lines = buffer.toString("utf8").split(/\r?\n/);
-                    const hits = lines.flatMap((line, i) => (regex.test(line) ? [i] : []));
-                    if (hits.length === 0) continue;
-
                     const rel = await relativeToWorkspace(root, abs);
                     if (output_mode === "files_with_matches") {
                         out.push(rel);
                     } else if (output_mode === "count") {
                         out.push(`${rel}:${hits.length}`);
                     } else {
+                        const lines = (await readFile(abs, "utf8")).split(/\r?\n/);
                         const shown = new Set<number>();
                         for (const hit of hits) {
                             for (
@@ -169,7 +182,7 @@ export function registerSearchTools(server: McpServer, { getRoot }: WorkspaceCon
                         }
                         const hitSet = new Set(hits);
                         let previous = -2;
-                        for (const i of [...shown].sort((a, b) => a - b)) {
+                        for (const i of [...shown].sort((x, y) => x - y)) {
                             if (context > 0 && previous !== -2 && i > previous + 1) out.push("--");
                             out.push(
                                 `${rel}${hitSet.has(i) ? ":" : "-"}${i + 1}${hitSet.has(i) ? ":" : "-"}${lines[i]}`,

@@ -4,6 +4,7 @@ import type { WriteStream } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { askForApproval, requiresBashApproval } from "./approvals";
+import { resolveExecutable } from "./executables";
 import { run } from "./result";
 import { createSpill } from "./spill";
 import type { WorkspaceContext } from "./workspace";
@@ -16,6 +17,8 @@ const TAIL_CHARS = 20_000;
 /** In-memory rolling buffer per command. Anything beyond is only in the saved output file. */
 const MAX_BUFFERED_CHARS = 1_000_000;
 const FINISHED_TASK_TTL_MS = 30 * 60_000;
+/** Background commands are stopped after this long, so an approved command cannot run forever. */
+const BACKGROUND_MAX_MS = 60 * 60_000;
 /** How long to wait for output pipes to close after the shell exits (a leftover daemon can hold them open). */
 const EXIT_GRACE_MS = 500;
 const PID_MARKER = "__MCP_PID__";
@@ -99,7 +102,7 @@ function startTask(userId: string, root: string, command: string): Task {
     // some children. The shell reports its own pid so we can kill its process group from inside MSYS.
     const script = windows ? `echo "${PID_MARKER}$$"\n${command}` : command;
 
-    const child = spawn("bash", ["-c", script], {
+    const child = spawn(resolveExecutable("bash"), ["-c", script], {
         cwd: root,
         env: childEnv(),
         stdio: ["ignore", "pipe", "pipe"],
@@ -164,7 +167,7 @@ async function killTask(task: Task) {
     if (pid === undefined) return;
 
     if (process.platform === "win32") {
-        if (task.msysPid) await runQuietly("bash", ["-c", `kill -9 -- -${task.msysPid}`]);
+        if (task.msysPid) await runQuietly(resolveExecutable("bash"), ["-c", `kill -9 -- -${task.msysPid}`]);
         await runQuietly("taskkill", ["/pid", String(pid), "/T", "/F"]);
         return;
     }
@@ -247,6 +250,9 @@ export function registerShellTools(server: McpServer, { userId, getRoot }: Works
 
                 if (run_in_background) {
                     tasks.set(task.id, task);
+                    setTimeout(() => {
+                        if (!task.done) void killTask(task);
+                    }, BACKGROUND_MAX_MS).unref();
                     void task.finished.then(() =>
                         setTimeout(() => tasks.delete(task.id), FINISHED_TASK_TTL_MS).unref(),
                     );

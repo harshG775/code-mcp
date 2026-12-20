@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { answerApproval, getApprovalState } from "#/packages/workspace/approvals.functions";
 
+/** Makes invisible characters (control, zero-width, bidi overrides) visible so they cannot disguise a command. */
+function showHidden(text: string): string {
+    return text.replace(/[\p{Cc}\p{Cf}]/gu, (c) =>
+        c === "\n" || c === "\t" ? c : `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`,
+    );
+}
+
 type Pending = Awaited<ReturnType<typeof getApprovalState>>["pending"];
 
 /** Shows commands Claude is waiting to run, on every signed-in page, so they can be approved or denied. */
@@ -39,9 +46,12 @@ export function BashApprovals() {
             {pending.map((p) => (
                 <div key={p.id} className="space-y-3 rounded-xl border bg-card p-4 text-card-foreground shadow-lg">
                     <p className="text-sm font-medium">Claude wants to run a command</p>
-                    <pre className="max-h-40 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap">
-                        {p.command}
+                    <pre className="max-h-72 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap">
+                        {showHidden(p.command)}
                     </pre>
+                    <p className="text-xs text-muted-foreground">
+                        {p.command.split("\n").length} lines, {p.command.length} characters. Scroll to read all of it.
+                    </p>
                     <p className="truncate font-mono text-xs text-muted-foreground">in {p.cwd}</p>
                     <div className="flex gap-2">
                         <Button type="button" onClick={() => void answer(p.id, true)}>

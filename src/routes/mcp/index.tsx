@@ -3,10 +3,12 @@ import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelconte
 import { createFileRoute } from "@tanstack/react-router";
 
 import { auth, MCP_RESOURCE } from "#/packages/auth/auth";
+import type { AccessLevel } from "#/packages/db/schema";
 import { registerWorkspaceTools } from "#/packages/workspace";
+import { getGrantLevel } from "#/packages/workspace/grants";
 import { getActiveWorkspace } from "#/packages/workspace/selection";
 
-function createMcpServer(userId: string): McpServer {
+function createMcpServer(userId: string, level: AccessLevel): McpServer {
     const server = new McpServer(
         { name: "code-mcp", version: "1.0.0" },
         {
@@ -15,16 +17,20 @@ function createMcpServer(userId: string): McpServer {
         },
     );
 
-    registerWorkspaceTools(server, {
-        userId,
-        getRoot: async () => {
-            const workspace = await getActiveWorkspace(userId);
-            if (!workspace) {
-                throw new Error("No active workspace. Ask the user to open one in the web UI (Workspaces page).");
-            }
-            return workspace.path;
+    registerWorkspaceTools(
+        server,
+        {
+            userId,
+            getRoot: async () => {
+                const workspace = await getActiveWorkspace(userId);
+                if (!workspace) {
+                    throw new Error("No active workspace. Ask the user to open one in the web UI (Workspaces page).");
+                }
+                return workspace.path;
+            },
         },
-    });
+        level,
+    );
 
     return server;
 }
@@ -34,8 +40,17 @@ const handleMcpRequest = requireMcpAuth(
     async (request, claims) => {
         if (!claims.sub) throw new Error("access token missing sub claim");
 
+        const clientId = typeof claims.azp === "string" ? claims.azp : "";
+        const level = await getGrantLevel(claims.sub, clientId);
+        if (level === "none") {
+            return Response.json(
+                { jsonrpc: "2.0", error: { code: -32001, message: "Access for this app was revoked." }, id: null },
+                { status: 403 },
+            );
+        }
+
         const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        await createMcpServer(claims.sub).connect(transport);
+        await createMcpServer(claims.sub, level).connect(transport);
         return transport.handleRequest(request);
     },
     { resource: MCP_RESOURCE },

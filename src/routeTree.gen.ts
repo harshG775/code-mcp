@@ -14,6 +14,7 @@ import { Route as AuthedRouteRouteImport } from './routes/_authed/route'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedConnectionsRouteImport } from './routes/_authed/connections'
 import { Route as AuthedConsentRouteImport } from './routes/_authed/consent'
 import { Route as McpIndexRouteImport } from './routes/mcp/index'
 import { Route as AuthedWorkspacesIndexRouteImport } from './routes/_authed/workspaces/index'
@@ -42,6 +43,11 @@ const AuthSignInRoute = AuthSignInRouteImport.update({
 const AuthedIndexRoute = AuthedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthedRouteRoute,
+} as any)
+const AuthedConnectionsRoute = AuthedConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
   getParentRoute: () => AuthedRouteRoute,
 } as any)
 const AuthedConsentRoute = AuthedConsentRouteImport.update({
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
+  '/connections': typeof AuthedConnectionsRoute
   '/consent': typeof AuthedConsentRoute
   '/mcp/': typeof McpIndexRoute
   '/workspaces/$workspaceId': typeof AuthedWorkspacesWorkspaceIdRoute
@@ -91,6 +98,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthedIndexRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
+  '/connections': typeof AuthedConnectionsRoute
   '/consent': typeof AuthedConsentRoute
   '/mcp': typeof McpIndexRoute
   '/workspaces/$workspaceId': typeof AuthedWorkspacesWorkspaceIdRoute
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_auth/sign-in': typeof AuthSignInRoute
+  '/_authed/connections': typeof AuthedConnectionsRoute
   '/_authed/consent': typeof AuthedConsentRoute
   '/_authed/': typeof AuthedIndexRoute
   '/mcp/': typeof McpIndexRoute
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
     | '/'
     | '/.well-known/$'
     | '/sign-in'
+    | '/connections'
     | '/consent'
     | '/mcp/'
     | '/workspaces/$workspaceId'
@@ -129,6 +139,7 @@ export interface FileRouteTypes {
     | '/'
     | '/.well-known/$'
     | '/sign-in'
+    | '/connections'
     | '/consent'
     | '/mcp'
     | '/workspaces/$workspaceId'
@@ -141,6 +152,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/.well-known/$'
     | '/_auth/sign-in'
+    | '/_authed/connections'
     | '/_authed/consent'
     | '/_authed/'
     | '/mcp/'
@@ -194,6 +206,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthedIndexRouteImport
+      parentRoute: typeof AuthedRouteRoute
+    }
+    '/_authed/connections': {
+      id: '/_authed/connections'
+      path: '/connections'
+      fullPath: '/connections'
+      preLoaderRoute: typeof AuthedConnectionsRouteImport
       parentRoute: typeof AuthedRouteRoute
     }
     '/_authed/consent': {
@@ -254,6 +273,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 )
 
 interface AuthedRouteRouteChildren {
+  AuthedConnectionsRoute: typeof AuthedConnectionsRoute
   AuthedConsentRoute: typeof AuthedConsentRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedWorkspacesWorkspaceIdRoute: typeof AuthedWorkspacesWorkspaceIdRoute
@@ -261,6 +281,7 @@ interface AuthedRouteRouteChildren {
 }
 
 const AuthedRouteRouteChildren: AuthedRouteRouteChildren = {
+  AuthedConnectionsRoute: AuthedConnectionsRoute,
   AuthedConsentRoute: AuthedConsentRoute,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedWorkspacesWorkspaceIdRoute: AuthedWorkspacesWorkspaceIdRoute,

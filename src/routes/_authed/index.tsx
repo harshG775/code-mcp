@@ -72,6 +72,16 @@ function Home() {
             </section>
 
             <section className="flex items-center justify-between gap-4 rounded-xl border bg-card p-4 text-card-foreground">
+                <div className="min-w-0">
+                    <p className="font-medium">Connected apps</p>
+                    <p className="text-sm text-muted-foreground">See what each app can do, change it, or revoke it.</p>
+                </div>
+                <Button variant="outline" render={<Link to="/connections" />}>
+                    Manage
+                </Button>
+            </section>
+
+            <section className="flex items-center justify-between gap-4 rounded-xl border bg-card p-4 text-card-foreground">
                 <label htmlFor="approve-bash" className="min-w-0">
                     <p className="font-medium">Approve shell commands</p>
                     <p className="text-sm text-muted-foreground">

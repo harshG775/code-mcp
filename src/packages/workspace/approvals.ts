@@ -4,6 +4,7 @@ import { db } from "#/packages/db";
 import { userSetting } from "#/packages/db/schema";
 
 export const APPROVAL_TIMEOUT_MS = 2 * 60_000;
+const MAX_PENDING_PER_USER = 10;
 
 type Pending = {
     id: string;
@@ -36,6 +37,9 @@ export function askForApproval(
     command: string,
     cwd: string,
 ): Promise<"approved" | "denied" | "timeout"> {
+    if (listPendingApprovals(userId).length >= MAX_PENDING_PER_USER) {
+        return Promise.resolve("denied");
+    }
     return new Promise((resolve) => {
         const id = randomUUID();
         const finish = (result: "approved" | "denied" | "timeout") => {

@@ -23,7 +23,7 @@ const config = defineConfig({
     resolve: { tsconfigPaths: true },
     server: { allowedHosts: [".trycloudflare.com"] },
     plugins: lazyPlugins(() => [
-        devtools(),
+        devtools({ consolePiping: { enabled: false } }),
         nitro({ rollupConfig: { external: [/^@sentry\//] } }),
         tailwindcss(),
         tanstackStart(),

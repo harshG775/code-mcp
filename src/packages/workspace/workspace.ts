@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 export type WorkspaceContext = {
@@ -12,7 +12,7 @@ export type WorkspaceContext = {
 
 export function isInside(root: string, target: string): boolean {
     const rel = path.relative(root, target);
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 /** Resolves symlinks on the deepest ancestor that exists, so not-yet-created paths can be checked too. */
@@ -23,6 +23,9 @@ export async function realpathOfExisting(target: string): Promise<string> {
         try {
             return path.join(await realpath(current), ...missing.reverse());
         } catch {
+            // Exists but cannot be resolved: a broken symlink, whose target could be anywhere.
+            if (await lstat(current).catch(() => null))
+                throw new Error(`Refusing to follow a broken symlink: ${current}`);
             const parent = path.dirname(current);
             if (parent === current) return target;
             missing.push(path.basename(current));

@@ -7,6 +7,8 @@ import { env } from "#/env";
 import { authClient } from "#/packages/auth/auth-client";
 import { describeScope, getKnownClient } from "#/packages/oauth/known-clients";
 import { getOAuthClientInfo, getSession } from "#/packages/auth/auth.functions";
+import { saveGrant } from "#/packages/workspace/grants.functions";
+import { LEVEL_OPTIONS, type GrantLevel } from "#/packages/workspace/grant-options";
 
 const APP_NAME = env.VITE_APP_TITLE;
 
@@ -47,9 +49,10 @@ function RouteComponent() {
 
     const [error, setError] = useState<string | null>(null);
     const [isPending, setIsPending] = useState<"allow" | "deny" | null>(null);
+    const [level, setLevel] = useState<GrantLevel>("full");
 
     const clientName = client?.client_name ?? client_id;
-    const known = getKnownClient(clientName);
+    const known = getKnownClient(clientName, client_id);
     const scopes = scope.split(" ").filter(Boolean);
     const requestedClaims = claims ? (JSON.parse(claims) as { userinfo?: Record<string, unknown> }) : undefined;
     const claimNames = requestedClaims?.userinfo ? Object.keys(requestedClaims.userinfo) : [];
@@ -65,6 +68,16 @@ function RouteComponent() {
     async function respond(accept: boolean) {
         setError(null);
         setIsPending(accept ? "allow" : "deny");
+
+        if (accept) {
+            try {
+                await saveGrant({ data: { clientId: client_id, level } });
+            } catch {
+                setIsPending(null);
+                setError("Could not save the access level. Try again.");
+                return;
+            }
+        }
 
         const { data, error: consentError } = await authClient.oauth2.consent({
             accept,
@@ -125,6 +138,27 @@ function RouteComponent() {
                         <p className="text-sm font-medium">Permissions this app will be granted</p>
                         <span className="shrink-0 text-xs text-muted-foreground">{permissionCount} total</span>
                     </div>
+                    <fieldset className="space-y-2">
+                        <legend className="text-sm font-medium">What may {clientName} do in your workspace?</legend>
+                        {LEVEL_OPTIONS.map((option) => (
+                            <label
+                                key={option.level}
+                                className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+                            >
+                                <input
+                                    type="radio"
+                                    name="level"
+                                    checked={level === option.level}
+                                    onChange={() => setLevel(option.level)}
+                                    className="mt-0.5 accent-primary"
+                                />
+                                <span>
+                                    <span className="font-medium">{option.title}</span>
+                                    <span className="block text-muted-foreground">{option.description}</span>
+                                </span>
+                            </label>
+                        ))}
+                    </fieldset>
                     <ul className="flex flex-col gap-2.5">
                         {scopes.map((s) => (
                             <li key={s} className="flex items-start gap-2 text-sm text-muted-foreground">

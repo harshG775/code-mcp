@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { isProtectedPath, isSecretFile } from "./protected-paths";
 import { run } from "./result";
 import { resolveSpillFile } from "./spill";
 import { assertReadFresh, markRead, relativeToWorkspace, resolveInWorkspace, type WorkspaceContext } from "./workspace";
@@ -23,7 +24,16 @@ async function recordWrite(userId: string, abs: string) {
     markRead(userId, abs, (await stat(abs)).mtimeMs);
 }
 
-export function registerFsTools(server: McpServer, { userId, getRoot }: WorkspaceContext) {
+async function assertWritable(root: string, abs: string) {
+    const rel = await relativeToWorkspace(root, abs);
+    if (isProtectedPath(rel)) {
+        throw new Error(
+            `Modifying ${rel} is blocked: git internals, secrets, shell start-up files and editor task files can only be changed by the user.`,
+        );
+    }
+}
+
+export function registerReadTool(server: McpServer, { userId, getRoot }: WorkspaceContext) {
     server.registerTool(
         "read_file",
         {
@@ -51,6 +61,7 @@ export function registerFsTools(server: McpServer, { userId, getRoot }: Workspac
                     if (spilled) return spilled;
                     throw error;
                 });
+                if (isSecretFile(path.basename(abs))) throw new Error("Reading .env files is blocked.");
                 const { text, mtimeMs } = await readText(abs);
                 markRead(userId, abs, mtimeMs);
                 if (text === "") return "(file is empty)";
@@ -71,7 +82,9 @@ export function registerFsTools(server: McpServer, { userId, getRoot }: Workspac
                     : body;
             }),
     );
+}
 
+export function registerWriteTools(server: McpServer, { userId, getRoot }: WorkspaceContext) {
     server.registerTool(
         "write_file",
         {
@@ -88,6 +101,7 @@ export function registerFsTools(server: McpServer, { userId, getRoot }: Workspac
             run(async () => {
                 const root = await getRoot();
                 const abs = await resolveInWorkspace(root, file_path);
+                await assertWritable(root, abs);
                 const exists = await stat(abs).then(
                     () => true,
                     () => false,
@@ -119,6 +133,7 @@ export function registerFsTools(server: McpServer, { userId, getRoot }: Workspac
                 const root = await getRoot();
                 if (old_string === new_string) throw new Error("old_string and new_string are identical.");
                 const abs = await resolveInWorkspace(root, file_path);
+                await assertWritable(root, abs);
                 await assertReadFresh(userId, abs);
                 const { text } = await readText(abs);
 

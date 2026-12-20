@@ -32,22 +32,33 @@ export async function setRequireBashApproval(userId: string, value: boolean) {
 }
 
 /** Resolves once the user approves or denies in the web UI, or "timeout" if they don't answer in time. */
+export type ApprovalResult = "approved" | "denied" | "timeout" | "cancelled";
+
+/**
+ * Resolves once the user approves or denies in the web UI, "timeout" if they don't answer in time, or
+ * "cancelled" if the app gave up waiting (so an approval clicked later cannot run an abandoned command).
+ */
 export function askForApproval(
     userId: string,
     command: string,
     cwd: string,
-): Promise<"approved" | "denied" | "timeout"> {
+    signal?: AbortSignal,
+): Promise<ApprovalResult> {
     if (listPendingApprovals(userId).length >= MAX_PENDING_PER_USER) {
         return Promise.resolve("denied");
     }
     return new Promise((resolve) => {
+        if (signal?.aborted) return resolve("cancelled");
         const id = randomUUID();
-        const finish = (result: "approved" | "denied" | "timeout") => {
+        const finish = (result: ApprovalResult) => {
             clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
             pending.delete(id);
             resolve(result);
         };
+        const onAbort = () => finish("cancelled");
         const timer = setTimeout(() => finish("timeout"), APPROVAL_TIMEOUT_MS);
+        signal?.addEventListener("abort", onAbort, { once: true });
         pending.set(id, {
             id,
             userId,

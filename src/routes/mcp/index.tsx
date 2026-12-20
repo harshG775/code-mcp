@@ -8,7 +8,7 @@ import { registerWorkspaceTools } from "#/packages/workspace";
 import { getGrantLevel } from "#/packages/workspace/grants";
 import { getActiveWorkspace } from "#/packages/workspace/selection";
 
-function createMcpServer(userId: string, level: AccessLevel): McpServer {
+function createMcpServer(userId: string, level: AccessLevel, signal: AbortSignal): McpServer {
     const server = new McpServer(
         { name: "code-mcp", version: "1.0.0" },
         {
@@ -21,6 +21,7 @@ function createMcpServer(userId: string, level: AccessLevel): McpServer {
         server,
         {
             userId,
+            signal,
             getRoot: async () => {
                 const workspace = await getActiveWorkspace(userId);
                 if (!workspace) {
@@ -50,7 +51,7 @@ const handleMcpRequest = requireMcpAuth(
         }
 
         const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        await createMcpServer(claims.sub, level).connect(transport);
+        await createMcpServer(claims.sub, level, request.signal).connect(transport);
         return transport.handleRequest(request);
     },
     { resource: MCP_RESOURCE },

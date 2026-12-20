@@ -220,7 +220,7 @@ function ownedTask(userId: string, id: string): Task {
     return task;
 }
 
-export function registerShellTools(server: McpServer, { userId, getRoot }: WorkspaceContext) {
+export function registerShellTools(server: McpServer, { userId, getRoot, signal: requestSignal }: WorkspaceContext) {
     server.registerTool(
         "bash",
         {
@@ -234,11 +234,14 @@ export function registerShellTools(server: McpServer, { userId, getRoot }: Works
             }),
             annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         },
-        ({ command, timeout = DEFAULT_TIMEOUT_MS, run_in_background = false }) =>
+        ({ command, timeout = DEFAULT_TIMEOUT_MS, run_in_background = false }, ctx) =>
             run(async () => {
                 const root = await getRoot();
                 if (await requiresBashApproval(userId)) {
-                    const answer = await askForApproval(userId, command, root);
+                    const signals = [ctx.mcpReq.signal, requestSignal].filter((x): x is AbortSignal => x !== undefined);
+                    const answer = await askForApproval(userId, command, root, AbortSignal.any(signals));
+                    if (answer === "cancelled")
+                        throw new Error("The request was cancelled before approval. The command was not run.");
                     if (answer === "denied") throw new Error("The user denied this command.");
                     if (answer === "timeout") {
                         throw new Error(

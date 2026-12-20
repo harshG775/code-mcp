@@ -8,6 +8,8 @@ export type WorkspaceContext = {
      * so switching the active workspace in the UI takes effect without reconnecting.
      */
     getRoot: () => Promise<string>;
+    /** Aborted when the HTTP request carrying the tool call is dropped by the client. */
+    signal?: AbortSignal;
 };
 
 export function isInside(root: string, target: string): boolean {

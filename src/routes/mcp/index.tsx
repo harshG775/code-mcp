@@ -3,12 +3,28 @@ import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelconte
 import { createFileRoute } from "@tanstack/react-router";
 
 import { auth, MCP_RESOURCE } from "#/packages/auth/auth";
+import { registerWorkspaceTools } from "#/packages/workspace";
+import { getActiveWorkspace } from "#/packages/workspace/selection";
 
-/** Builds a fresh MCP server for one authenticated user. Register tools here. */
-function createMcpServer(_userId: string): McpServer {
-    const server = new McpServer({ name: "code-mcp", version: "1.0.0" });
+function createMcpServer(userId: string): McpServer {
+    const server = new McpServer(
+        { name: "code-mcp", version: "1.0.0" },
+        {
+            instructions:
+                "Tools operate on the user's active workspace folder, which they can switch in the web UI at any time.",
+        },
+    );
 
-    // server.registerTool("name", { description, inputSchema }, async (args) => ({ content: [...] }));
+    registerWorkspaceTools(server, {
+        userId,
+        getRoot: async () => {
+            const workspace = await getActiveWorkspace(userId);
+            if (!workspace) {
+                throw new Error("No active workspace. Ask the user to open one in the web UI (Workspaces page).");
+            }
+            return workspace.path;
+        },
+    });
 
     return server;
 }

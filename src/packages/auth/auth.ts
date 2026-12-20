@@ -9,6 +9,7 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import * as schema from "#/packages/db/schema/index";
 import { env } from "#/env";
 import { hasOwner } from "#/packages/auth/owner";
+import { isValidSetupToken, SETUP_TOKEN_HEADER } from "#/packages/auth/setup-token";
 
 export const MCP_RESOURCE = `${env.SERVER_URL}/mcp`;
 
@@ -22,10 +23,15 @@ export const auth = betterAuth({
     databaseHooks: {
         user: {
             create: {
-                before: async (user) => {
+                before: async (user, ctx) => {
                     if (await hasOwner()) {
                         throw new APIError("FORBIDDEN", {
                             message: "Sign-up is closed: an owner account already exists.",
+                        });
+                    }
+                    if (!isValidSetupToken((ctx?.headers ?? ctx?.request?.headers)?.get(SETUP_TOKEN_HEADER))) {
+                        throw new APIError("FORBIDDEN", {
+                            message: "Invalid setup code. It is printed in the server console.",
                         });
                     }
                     return { data: user };

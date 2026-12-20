@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { authClient } from "#/packages/auth/auth-client";
 import { needsOwnerSetup } from "#/packages/auth/auth.functions";
+import { SETUP_TOKEN_HEADER } from "#/packages/auth/setup-token";
 
 export const Route = createFileRoute("/_auth/sign-in")({
     loader: async () => ({ setup: await needsOwnerSetup() }),
@@ -29,7 +30,10 @@ function SignIn() {
         const password = get("password");
 
         const { data, error } = setup
-            ? await authClient.signUp.email({ email, password, name: get("name") })
+            ? await authClient.signUp.email(
+                  { email, password, name: get("name") },
+                  { headers: { [SETUP_TOKEN_HEADER]: get("setupCode").trim() } },
+              )
             : await authClient.signIn.email({ email, password });
 
         setPending(false);
@@ -55,12 +59,13 @@ function SignIn() {
                     <h1 className="text-xl font-semibold">{setup ? "Create owner account" : "Sign in"}</h1>
                     <p className="text-sm text-muted-foreground">
                         {setup
-                            ? "First-time setup. This account becomes the owner and sign-up closes afterwards."
+                            ? "First-time setup. Enter the setup code printed in the server console. This account becomes the owner and sign-up closes afterwards."
                             : "Welcome back."}
                     </p>
                 </div>
 
                 {setup && <Field label="Name" name="name" autoComplete="name" />}
+                {setup && <Field label="Setup code" name="setupCode" autoComplete="off" />}
                 <Field label="Email" name="email" type="email" autoComplete="email" />
                 <Field
                     label="Password"

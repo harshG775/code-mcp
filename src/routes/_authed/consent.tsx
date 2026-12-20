@@ -25,7 +25,6 @@ export const Route = createFileRoute("/_authed/consent")({
         redirect_uri: typeof search.redirect_uri === "string" ? search.redirect_uri : undefined,
     }),
     loaderDeps: ({ search }) => ({ clientId: search.client_id }),
-    // Fetch everything the page shows up front so it renders once, fully populated.
     loader: async ({ location, deps }) => {
         const [session, client] = await Promise.all([getSession(), getOAuthClientInfo({ data: deps })]);
         if (!session?.user) {

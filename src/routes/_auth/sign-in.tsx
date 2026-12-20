@@ -40,14 +40,14 @@ function SignIn() {
     }
 
     return (
-        <main className="grid min-h-screen place-items-center bg-neutral-50 p-4">
+        <main className="grid min-h-screen place-items-center bg-muted p-4">
             <form
                 onSubmit={onSubmit}
-                className="w-full max-w-sm space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm"
+                className="w-full max-w-sm space-y-4 rounded-xl border border bg-card text-card-foreground p-6 shadow-sm"
             >
                 <div>
                     <h1 className="text-xl font-semibold">{setup ? "Create owner account" : "Sign in"}</h1>
-                    <p className="text-sm text-neutral-500">
+                    <p className="text-sm text-muted-foreground">
                         {setup
                             ? "First-time setup. This account becomes the owner and sign-up closes afterwards."
                             : "Welcome back."}
@@ -64,12 +64,12 @@ function SignIn() {
                     minLength={8}
                 />
 
-                {error && <p className="text-sm text-red-600">{error}</p>}
+                {error && <p className="text-sm text-destructive">{error}</p>}
 
                 <button
                     type="submit"
                     disabled={pending}
-                    className="w-full rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    className="w-full rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                     {pending ? "Please wait…" : setup ? "Create account" : "Sign in"}
                 </button>
@@ -85,7 +85,7 @@ function Field({ label, ...props }: { label: string } & React.ComponentProps<"in
             <input
                 required
                 {...props}
-                className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm font-normal outline-none focus:border-neutral-900"
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
         </label>
     );

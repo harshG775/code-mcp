@@ -1,206 +1,132 @@
-Welcome to your new TanStack Start app!
+# code-mcp
 
-# Getting Started
+An MCP server that gives Claude on the web the same kind of tools Claude Code has (read, write, edit, search, run shell commands) inside a folder you choose on your own machine.
 
-To run this application:
+You run it locally, expose it through a tunnel, add it to Claude as a custom connector, and stay in control from a web dashboard: which folder Claude works in, what it may do, which commands it may run, and a live log of everything it did.
+
+Built with TanStack Start, Better Auth (MCP OAuth), Drizzle with SQLite (libsql), Tailwind and shadcn/ui.
+
+## What Claude can do
+
+| Tool          | What it does                                                              |
+| ------------- | ------------------------------------------------------------------------- |
+| `read_file`   | Read a file (with line ranges). `.env` files are blocked.                 |
+| `write_file`  | Create or overwrite a file. Requires reading an existing file first.      |
+| `edit_file`   | Replace exact text in a file. Fails if the file changed since it was read. |
+| `glob`        | Find files by pattern. Respects `.gitignore`.                             |
+| `grep`        | Search file contents with a regex. Respects `.gitignore`, has a time limit. |
+| `bash`        | Run a shell command, in the foreground or as a background task.           |
+| `bash_output` | Read new output from a background task.                                   |
+| `kill_task`   | Stop a background task.                                                   |
+
+All of them work only inside the **active workspace**. You can switch the active workspace at any time from the dashboard; Claude does not need to reconnect.
+
+## Getting started
+
+Requires Node.js and [Vite+](https://viteplus.dev) (`vp`).
 
 ```bash
 pnpm install
-pnpm dev
+cp .env.example .env      # then set BETTER_AUTH_SECRET (a long random string)
+pnpm db:migrate
+pnpm dev                  # http://localhost:3000
 ```
 
-# Building For Production
+### Create the owner account
 
-To build this application for production:
+The first sign-up becomes the owner, and sign-up closes after that. While no owner exists, the server prints a **setup code** to its console. Enter it in the "Setup code" field on the sign-up form. To use a fixed code instead, set `OWNER_SETUP_TOKEN`.
+
+### Connect Claude
+
+Claude needs a public HTTPS URL, so run the dev server behind a Cloudflare quick tunnel:
+
+```bash
+pnpm dev:tunnel
+```
+
+It prints the tunnel URL and starts the app with `SERVER_URL` set to it. Then:
+
+1. Sign in at the tunnel URL and add a workspace (a project folder).
+2. Choose **Connect Claude** and copy the connector URL.
+3. In Claude, open Settings, then Connectors, and add a custom connector with that URL.
+4. On the consent screen, pick what Claude may do, then allow it.
+
+Quick tunnel URLs change on every start, so you will need to re-add the connector after a restart. Quick tunnels also do not pass server-sent events through; the dashboard detects this and falls back to polling automatically.
+
+## The dashboard
+
+- **Workspaces**: add project folders (a folder picker starts in your home folder), rename or delete them, and choose which one is active. The header menu switches the active workspace from any page.
+- **Claude access**: see every connected app, change what it can do, see when it was last used, and revoke it. Also where you turn shell approval on or off.
+- **Observability**: a live timeline of every tool call, across all projects or per project. It groups calls into bursts ("Ran 2 commands, read 1 file"), and you can search, filter by project, tool, status and time range, pause live updates, and expand or collapse everything. Press `/` to jump to search.
+- **Approvals**: when Claude wants to run a command, a card appears on any page with a countdown (requests are denied automatically after 2 minutes). The bell in the header lists waiting commands and holds alert settings: a chime and desktop notifications. The tab title also shows how many are waiting.
+
+### Access levels
+
+Chosen when Claude is connected, and changeable later:
+
+- **Read only**: read and search files.
+- **Read and write**: also create and edit files.
+- **Read, write and shell**: also run shell commands. You approve each command unless you turn that off.
+
+Revoking an app cuts it off immediately and removes its tokens.
+
+## Security model
+
+This server runs commands and edits files on your computer, so it is built defensively. Read this before you expose it.
+
+- **Single owner.** Sign-up is atomic and closes after the first account, gated by the setup code.
+- **Folder jail.** Every path is resolved through the real filesystem path and must stay inside the active workspace. Symlinks that point outside are refused.
+- **Protected files.** `.env` files cannot be read, and files that could make something run later without your approval, or that hold credentials, cannot be written: `.git/`, `.ssh/`, `.aws/`, `.gnupg/`, shell start-up files (`.bashrc`, `.zshrc`, `.profile` and similar), `.gitconfig`, `.npmrc`, `.netrc`, `.env` files, and `.vscode/tasks.json`, `launch.json` and `settings.json`.
+- **Shell approval.** Commands wait for your approval by default. Hidden or control characters in a command are made visible on the card. If the app gives up waiting, the request is cancelled so a late click cannot run it.
+- **Secrets.** The server's own secrets are removed from the environment passed to shell commands.
+- **Regex safety.** `grep` runs in a worker with a time limit, so a pathological pattern cannot freeze the server.
+- **Rate limiting** on authentication endpoints, keyed per client IP.
+- **No content logging.** The activity log stores a short summary per call (tool, target, status, duration) and never file contents or command output. Entries older than 30 days are deleted.
+
+Even so, treat the shell as full access to your user account: only connect apps you trust, and keep approval on for projects you do not fully control.
+
+## Configuration
+
+| Variable             | Required | Purpose                                                                    |
+| -------------------- | -------- | -------------------------------------------------------------------------- |
+| `DB_FILE_NAME`       | yes      | libsql database, for example `file:local.db`                               |
+| `BETTER_AUTH_SECRET` | yes      | Secret used to sign sessions and tokens. Keep it private.                  |
+| `SERVER_URL`         | no       | Public base URL of the server. `pnpm dev:tunnel` sets it for you.          |
+| `OWNER_SETUP_TOKEN`  | no       | Fixed owner setup code. Otherwise one is printed to the console.           |
+
+## Scripts
+
+| Command             | What it does                                         |
+| ------------------- | ---------------------------------------------------- |
+| `pnpm dev`          | Start the dev server on port 3000                    |
+| `pnpm dev:tunnel`   | Start a Cloudflare quick tunnel and the dev server   |
+| `pnpm build`        | Production build (also regenerates `routeTree.gen.ts`) |
+| `pnpm db:generate`  | Generate a migration from schema changes             |
+| `pnpm db:migrate`   | Apply migrations                                     |
+| `pnpm db:studio`    | Open Drizzle Studio                                  |
+| `vp check`          | Format, lint and type check                          |
+| `vp test`           | Run tests                                            |
+
+## Production
 
 ```bash
 pnpm build
-```
-
-## Styling
-
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-### Removing Tailwind CSS
-
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Remove `@tailwindcss/vite` and `tailwindcss` from `package.json`
-
-## Deploy with Nitro
-
-This project uses Nitro as a generic server adapter, so it can run on any Node-compatible host.
-
-```bash
-npm run build
 node .output/server/index.mjs
 ```
 
-The build output is a self-contained Node server. To deploy, push the `.output/` directory to your host (Render, Fly.io, your own VPS, etc.) and run the server command above.
+The build is a self-contained Node server. Put it behind HTTPS (a named Cloudflare tunnel, a reverse proxy, or your own host) and set `SERVER_URL` to the public URL. Unlike quick tunnels, a named tunnel or reverse proxy that does not buffer responses lets live updates use server-sent events.
 
-For host-specific presets (Vercel, Netlify, Cloudflare, AWS Lambda, etc.) and tuning, see https://v3.nitro.build/deploy.
+## Project layout
 
-## T3Env
-
-- You can use T3Env to add type safety to your environment variables.
-- Add Environment variables to the `src/env.mjs` file.
-- Use the environment variables in your code.
-
-### Usage
-
-```ts
-import { env } from "#/env";
-
-console.log(env.VITE_APP_TITLE);
 ```
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
+src/
+  routes/           File-based routes (dashboard, consent, /mcp, /api/events)
+  components/       App shell, activity feed, approval card, dialogs, shadcn ui/
+  packages/
+    auth/           Better Auth setup, owner sign-up, setup code
+    oauth/          Known-client handling for the MCP OAuth flow
+    db/             Drizzle schema and client
+    workspace/      Tools, path jail, approvals, access grants, audit log, live events
+drizzle/            Migrations
+scripts/            dev-tunnel.ts
 ```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
-
-export const Route = createRootRoute({
-    head: () => ({
-        meta: [
-            { charSet: "utf-8" },
-            { name: "viewport", content: "width=device-width, initial-scale=1" },
-            { title: "My App" },
-        ],
-    }),
-    shellComponent: ({ children }) => (
-        <html lang="en">
-            <head>
-                <HeadContent />
-            </head>
-            <body>
-                <header>
-                    <nav>
-                        <Link to="/">Home</Link>
-                        <Link to="/about">About</Link>
-                    </nav>
-                </header>
-                {children}
-                <Scripts />
-            </body>
-        </html>
-    ),
-});
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from "@tanstack/react-start";
-
-const getServerTime = createServerFn({
-    method: "GET",
-}).handler(async () => {
-    return new Date().toISOString();
-});
-
-// Use in a component
-function MyComponent() {
-    const [time, setTime] = useState("");
-
-    useEffect(() => {
-        getServerTime().then(setTime);
-    }, []);
-
-    return <div>Server time: {time}</div>;
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from "@tanstack/react-router";
-import { json } from "@tanstack/react-start";
-
-export const Route = createFileRoute("/api/hello")({
-    server: {
-        handlers: {
-            GET: () => json({ message: "Hello, World!" }),
-        },
-    },
-});
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/people")({
-    loader: async () => {
-        const response = await fetch("https://swapi.dev/api/people");
-        return response.json();
-    },
-    component: PeopleComponent,
-});
-
-function PeopleComponent() {
-    const data = Route.useLoaderData();
-    return (
-        <ul>
-            {data.results.map((person) => (
-                <li key={person.name}>{person.name}</li>
-            ))}
-        </ul>
-    );
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).

@@ -3,6 +3,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Label } from "#/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
 import { env } from "#/env";
 import { authClient } from "#/packages/auth/auth-client";
 import { describeScope, getKnownClient } from "#/packages/oauth/known-clients";
@@ -138,27 +140,29 @@ function RouteComponent() {
                         <p className="text-sm font-medium">Permissions this app will be granted</p>
                         <span className="shrink-0 text-xs text-muted-foreground">{permissionCount} total</span>
                     </div>
-                    <fieldset className="space-y-2">
-                        <legend className="text-sm font-medium">What may {clientName} do in your workspace?</legend>
-                        {LEVEL_OPTIONS.map((option) => (
-                            <label
-                                key={option.level}
-                                className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"
-                            >
-                                <input
-                                    type="radio"
-                                    name="level"
-                                    checked={level === option.level}
-                                    onChange={() => setLevel(option.level)}
-                                    className="mt-0.5 accent-primary"
-                                />
-                                <span>
-                                    <span className="font-medium">{option.title}</span>
-                                    <span className="block text-muted-foreground">{option.description}</span>
-                                </span>
-                            </label>
-                        ))}
-                    </fieldset>
+                    <div className="space-y-2">
+                        <Label id="level-label" className="text-sm font-medium">
+                            What may {clientName} do in your workspace?
+                        </Label>
+                        <RadioGroup
+                            aria-labelledby="level-label"
+                            value={level}
+                            onValueChange={(value) => setLevel(value as GrantLevel)}
+                        >
+                            {LEVEL_OPTIONS.map((option) => (
+                                <Label
+                                    key={option.level}
+                                    className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 font-normal has-data-checked:border-primary has-data-checked:bg-primary/5"
+                                >
+                                    <RadioGroupItem value={option.level} className="mt-0.5" />
+                                    <span className="grid gap-0.5">
+                                        <span className="font-medium">{option.title}</span>
+                                        <span className="text-muted-foreground">{option.description}</span>
+                                    </span>
+                                </Label>
+                            ))}
+                        </RadioGroup>
+                    </div>
                     <ul className="flex flex-col gap-2.5">
                         {scopes.map((s) => (
                             <li key={s} className="flex items-start gap-2 text-sm text-muted-foreground">

@@ -13,14 +13,15 @@ import { Route as AuthRouteRouteImport } from './routes/_auth/route'
 import { Route as AuthedRouteRouteImport } from './routes/_authed/route'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
-import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
-import { Route as AuthedConnectionsRouteImport } from './routes/_authed/connections'
+import { Route as AuthedAppRouteRouteImport } from './routes/_authed/_app/route'
 import { Route as AuthedConsentRouteImport } from './routes/_authed/consent'
 import { Route as McpIndexRouteImport } from './routes/mcp/index'
-import { Route as AuthedWorkspacesIndexRouteImport } from './routes/_authed/workspaces/index'
-import { Route as AuthedWorkspacesWorkspaceIdRouteImport } from './routes/_authed/workspaces/$workspaceId'
+import { Route as AuthedAppIndexRouteImport } from './routes/_authed/_app/index'
+import { Route as AuthedAppConnectionsRouteImport } from './routes/_authed/_app/connections'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiLogosSlugRouteImport } from './routes/api/logos/$slug'
+import { Route as AuthedAppWorkspacesIndexRouteImport } from './routes/_authed/_app/workspaces/index'
+import { Route as AuthedAppWorkspacesWorkspaceIdRouteImport } from './routes/_authed/_app/workspaces/$workspaceId'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
   id: '/_auth',
@@ -40,14 +41,8 @@ const AuthSignInRoute = AuthSignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => AuthRouteRoute,
 } as any)
-const AuthedIndexRoute = AuthedIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthedRouteRoute,
-} as any)
-const AuthedConnectionsRoute = AuthedConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
+const AuthedAppRouteRoute = AuthedAppRouteRouteImport.update({
+  id: '/_app',
   getParentRoute: () => AuthedRouteRoute,
 } as any)
 const AuthedConsentRoute = AuthedConsentRouteImport.update({
@@ -60,17 +55,16 @@ const McpIndexRoute = McpIndexRouteImport.update({
   path: '/mcp/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthedWorkspacesIndexRoute = AuthedWorkspacesIndexRouteImport.update({
-  id: '/workspaces/',
-  path: '/workspaces/',
-  getParentRoute: () => AuthedRouteRoute,
+const AuthedAppIndexRoute = AuthedAppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedAppRouteRoute,
 } as any)
-const AuthedWorkspacesWorkspaceIdRoute =
-  AuthedWorkspacesWorkspaceIdRouteImport.update({
-    id: '/workspaces/$workspaceId',
-    path: '/workspaces/$workspaceId',
-    getParentRoute: () => AuthedRouteRoute,
-  } as any)
+const AuthedAppConnectionsRoute = AuthedAppConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
+  getParentRoute: () => AuthedAppRouteRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -81,45 +75,58 @@ const ApiLogosSlugRoute = ApiLogosSlugRouteImport.update({
   path: '/api/logos/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedAppWorkspacesIndexRoute =
+  AuthedAppWorkspacesIndexRouteImport.update({
+    id: '/workspaces/',
+    path: '/workspaces/',
+    getParentRoute: () => AuthedAppRouteRoute,
+  } as any)
+const AuthedAppWorkspacesWorkspaceIdRoute =
+  AuthedAppWorkspacesWorkspaceIdRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
+    getParentRoute: () => AuthedAppRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AuthedIndexRoute
+  '/': typeof AuthedAppIndexRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
-  '/connections': typeof AuthedConnectionsRoute
   '/consent': typeof AuthedConsentRoute
   '/mcp/': typeof McpIndexRoute
-  '/workspaces/$workspaceId': typeof AuthedWorkspacesWorkspaceIdRoute
+  '/connections': typeof AuthedAppConnectionsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/logos/$slug': typeof ApiLogosSlugRoute
-  '/workspaces/': typeof AuthedWorkspacesIndexRoute
+  '/workspaces/$workspaceId': typeof AuthedAppWorkspacesWorkspaceIdRoute
+  '/workspaces/': typeof AuthedAppWorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof AuthedIndexRoute
+  '/': typeof AuthedAppIndexRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
-  '/connections': typeof AuthedConnectionsRoute
   '/consent': typeof AuthedConsentRoute
   '/mcp': typeof McpIndexRoute
-  '/workspaces/$workspaceId': typeof AuthedWorkspacesWorkspaceIdRoute
+  '/connections': typeof AuthedAppConnectionsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/logos/$slug': typeof ApiLogosSlugRoute
-  '/workspaces': typeof AuthedWorkspacesIndexRoute
+  '/workspaces/$workspaceId': typeof AuthedAppWorkspacesWorkspaceIdRoute
+  '/workspaces': typeof AuthedAppWorkspacesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_auth': typeof AuthRouteRouteWithChildren
   '/_authed': typeof AuthedRouteRouteWithChildren
+  '/_authed/_app': typeof AuthedAppRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_auth/sign-in': typeof AuthSignInRoute
-  '/_authed/connections': typeof AuthedConnectionsRoute
   '/_authed/consent': typeof AuthedConsentRoute
-  '/_authed/': typeof AuthedIndexRoute
   '/mcp/': typeof McpIndexRoute
-  '/_authed/workspaces/$workspaceId': typeof AuthedWorkspacesWorkspaceIdRoute
+  '/_authed/_app/connections': typeof AuthedAppConnectionsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/logos/$slug': typeof ApiLogosSlugRoute
-  '/_authed/workspaces/': typeof AuthedWorkspacesIndexRoute
+  '/_authed/_app/': typeof AuthedAppIndexRoute
+  '/_authed/_app/workspaces/$workspaceId': typeof AuthedAppWorkspacesWorkspaceIdRoute
+  '/_authed/_app/workspaces/': typeof AuthedAppWorkspacesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -127,39 +134,40 @@ export interface FileRouteTypes {
     | '/'
     | '/.well-known/$'
     | '/sign-in'
-    | '/connections'
     | '/consent'
     | '/mcp/'
-    | '/workspaces/$workspaceId'
+    | '/connections'
     | '/api/auth/$'
     | '/api/logos/$slug'
+    | '/workspaces/$workspaceId'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/.well-known/$'
     | '/sign-in'
-    | '/connections'
     | '/consent'
     | '/mcp'
-    | '/workspaces/$workspaceId'
+    | '/connections'
     | '/api/auth/$'
     | '/api/logos/$slug'
+    | '/workspaces/$workspaceId'
     | '/workspaces'
   id:
     | '__root__'
     | '/_auth'
     | '/_authed'
+    | '/_authed/_app'
     | '/.well-known/$'
     | '/_auth/sign-in'
-    | '/_authed/connections'
     | '/_authed/consent'
-    | '/_authed/'
     | '/mcp/'
-    | '/_authed/workspaces/$workspaceId'
+    | '/_authed/_app/connections'
     | '/api/auth/$'
     | '/api/logos/$slug'
-    | '/_authed/workspaces/'
+    | '/_authed/_app/'
+    | '/_authed/_app/workspaces/$workspaceId'
+    | '/_authed/_app/workspaces/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -201,18 +209,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignInRouteImport
       parentRoute: typeof AuthRouteRoute
     }
-    '/_authed/': {
-      id: '/_authed/'
-      path: '/'
+    '/_authed/_app': {
+      id: '/_authed/_app'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof AuthedIndexRouteImport
-      parentRoute: typeof AuthedRouteRoute
-    }
-    '/_authed/connections': {
-      id: '/_authed/connections'
-      path: '/connections'
-      fullPath: '/connections'
-      preLoaderRoute: typeof AuthedConnectionsRouteImport
+      preLoaderRoute: typeof AuthedAppRouteRouteImport
       parentRoute: typeof AuthedRouteRoute
     }
     '/_authed/consent': {
@@ -229,19 +230,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof McpIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authed/workspaces/': {
-      id: '/_authed/workspaces/'
-      path: '/workspaces'
-      fullPath: '/workspaces/'
-      preLoaderRoute: typeof AuthedWorkspacesIndexRouteImport
-      parentRoute: typeof AuthedRouteRoute
+    '/_authed/_app/': {
+      id: '/_authed/_app/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedAppIndexRouteImport
+      parentRoute: typeof AuthedAppRouteRoute
     }
-    '/_authed/workspaces/$workspaceId': {
-      id: '/_authed/workspaces/$workspaceId'
-      path: '/workspaces/$workspaceId'
-      fullPath: '/workspaces/$workspaceId'
-      preLoaderRoute: typeof AuthedWorkspacesWorkspaceIdRouteImport
-      parentRoute: typeof AuthedRouteRoute
+    '/_authed/_app/connections': {
+      id: '/_authed/_app/connections'
+      path: '/connections'
+      fullPath: '/connections'
+      preLoaderRoute: typeof AuthedAppConnectionsRouteImport
+      parentRoute: typeof AuthedAppRouteRoute
     }
     '/api/auth/$': {
       id: '/api/auth/$'
@@ -256,6 +257,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/logos/$slug'
       preLoaderRoute: typeof ApiLogosSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authed/_app/workspaces/': {
+      id: '/_authed/_app/workspaces/'
+      path: '/workspaces'
+      fullPath: '/workspaces/'
+      preLoaderRoute: typeof AuthedAppWorkspacesIndexRouteImport
+      parentRoute: typeof AuthedAppRouteRoute
+    }
+    '/_authed/_app/workspaces/$workspaceId': {
+      id: '/_authed/_app/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/workspaces/$workspaceId'
+      preLoaderRoute: typeof AuthedAppWorkspacesWorkspaceIdRouteImport
+      parentRoute: typeof AuthedAppRouteRoute
     }
   }
 }
@@ -272,20 +287,32 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
   AuthRouteRouteChildren,
 )
 
+interface AuthedAppRouteRouteChildren {
+  AuthedAppConnectionsRoute: typeof AuthedAppConnectionsRoute
+  AuthedAppIndexRoute: typeof AuthedAppIndexRoute
+  AuthedAppWorkspacesWorkspaceIdRoute: typeof AuthedAppWorkspacesWorkspaceIdRoute
+  AuthedAppWorkspacesIndexRoute: typeof AuthedAppWorkspacesIndexRoute
+}
+
+const AuthedAppRouteRouteChildren: AuthedAppRouteRouteChildren = {
+  AuthedAppConnectionsRoute: AuthedAppConnectionsRoute,
+  AuthedAppIndexRoute: AuthedAppIndexRoute,
+  AuthedAppWorkspacesWorkspaceIdRoute: AuthedAppWorkspacesWorkspaceIdRoute,
+  AuthedAppWorkspacesIndexRoute: AuthedAppWorkspacesIndexRoute,
+}
+
+const AuthedAppRouteRouteWithChildren = AuthedAppRouteRoute._addFileChildren(
+  AuthedAppRouteRouteChildren,
+)
+
 interface AuthedRouteRouteChildren {
-  AuthedConnectionsRoute: typeof AuthedConnectionsRoute
+  AuthedAppRouteRoute: typeof AuthedAppRouteRouteWithChildren
   AuthedConsentRoute: typeof AuthedConsentRoute
-  AuthedIndexRoute: typeof AuthedIndexRoute
-  AuthedWorkspacesWorkspaceIdRoute: typeof AuthedWorkspacesWorkspaceIdRoute
-  AuthedWorkspacesIndexRoute: typeof AuthedWorkspacesIndexRoute
 }
 
 const AuthedRouteRouteChildren: AuthedRouteRouteChildren = {
-  AuthedConnectionsRoute: AuthedConnectionsRoute,
+  AuthedAppRouteRoute: AuthedAppRouteRouteWithChildren,
   AuthedConsentRoute: AuthedConsentRoute,
-  AuthedIndexRoute: AuthedIndexRoute,
-  AuthedWorkspacesWorkspaceIdRoute: AuthedWorkspacesWorkspaceIdRoute,
-  AuthedWorkspacesIndexRoute: AuthedWorkspacesIndexRoute,
 }
 
 const AuthedRouteRouteWithChildren = AuthedRouteRoute._addFileChildren(

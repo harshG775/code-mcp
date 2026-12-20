@@ -1,5 +1,8 @@
 import { ArrowUp, Folder, HardDrive } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
+import { Label } from "#/components/ui/label";
 import type { BrowseResult } from "#/packages/workspace/browse";
 import { browseFolders } from "#/packages/workspace/workspace.functions";
 
@@ -34,8 +37,10 @@ export function FolderPicker({ value, onChange }: Props) {
     }, []);
 
     return (
-        <div className="space-y-2">
-            <input
+        <div className="grid gap-2">
+            <Label htmlFor="folder-path">Folder</Label>
+            <Input
+                id="folder-path"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 onKeyDown={(e) => {
@@ -46,41 +51,42 @@ export function FolderPicker({ value, onChange }: Props) {
                 }}
                 placeholder="Folder path, then press Enter"
                 spellCheck={false}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="font-mono"
             />
 
-            <div className="max-h-64 overflow-auto rounded-md border bg-card text-sm">
+            <div className="max-h-56 overflow-auto rounded-md border text-sm" aria-busy={loading} aria-label="Folders">
                 {listing?.parent !== null && listing?.parent !== undefined && (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        className="w-full justify-start rounded-none border-b text-muted-foreground"
                         onClick={() => void load(listing.parent ?? undefined)}
-                        className="flex w-full items-center gap-2 border-b px-3 py-2 text-left text-muted-foreground hover:bg-accent"
                     >
-                        <ArrowUp className="size-4" /> Up
-                    </button>
+                        <ArrowUp /> Up one level
+                    </Button>
                 )}
                 {listing?.folders.map((folder) => (
-                    <button
+                    <Button
                         key={folder.path}
                         type="button"
+                        variant="ghost"
+                        className="w-full justify-start rounded-none"
                         onClick={() => void load(folder.path)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-accent"
                     >
                         {listing.path === null ? (
-                            <HardDrive className="size-4 text-muted-foreground" />
+                            <HardDrive className="text-muted-foreground" />
                         ) : (
-                            <Folder className="size-4 text-muted-foreground" />
+                            <Folder className="text-muted-foreground" />
                         )}
                         {folder.name}
-                    </button>
+                    </Button>
                 ))}
                 {listing && listing.folders.length === 0 && (
-                    <p className="px-3 py-2 text-muted-foreground">No sub-folders.</p>
+                    <p className="px-3 py-2 text-muted-foreground">No sub-folders here.</p>
                 )}
                 {!listing && !error && <p className="px-3 py-2 text-muted-foreground">Loading...</p>}
                 {error && <p className="px-3 py-2 text-destructive">{error}</p>}
             </div>
-            {loading && listing && <p className="text-xs text-muted-foreground">Loading...</p>}
         </div>
     );
 }

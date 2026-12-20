@@ -1,0 +1,49 @@
+{
+    "name": "code-mcp",
+    "private": true,
+    "type": "module",
+    "imports": {
+        "#/*": "./src/*"
+    },
+    "scripts": {
+        "dev": "vp dev --port 3000",
+        "generate-routes": "vp build",
+        "build": "vp build",
+        "preview": "vp preview"
+    },
+    "dependencies": {
+        "@t3-oss/env-core": "^0.13.10",
+        "@tailwindcss/vite": "^4.1.18",
+        "@tanstack/react-devtools": "0.10.17",
+        "@tanstack/react-query": "5.108.9",
+        "@tanstack/react-query-devtools": "5.108.9",
+        "@tanstack/react-router": "1.171.0",
+        "@tanstack/react-router-devtools": "1.167.5",
+        "@tanstack/react-router-ssr-query": "1.167.3",
+        "@tanstack/react-start": "1.170.1",
+        "nitro": "3.0.260610-beta",
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
+        "tailwindcss": "^4.1.18",
+        "zod": "^4.3.6"
+    },
+    "devDependencies": {
+        "@rolldown/plugin-babel": "^0.2.3",
+        "@tanstack/devtools-vite": "0.8.8",
+        "@types/node": "^22.10.2",
+        "@types/react": "^19.2.0",
+        "@types/react-dom": "^19.2.0",
+        "@vitejs/plugin-react": "^6.0.1",
+        "babel-plugin-react-compiler": "^1.0.0",
+        "typescript": "^6.0.2",
+        "vite": "catalog:",
+        "vite-plus": "catalog:"
+    },
+    "devEngines": {
+        "packageManager": {
+            "name": "pnpm",
+            "version": "12.30.1",
+            "onFail": "download"
+        }
+    }
+}

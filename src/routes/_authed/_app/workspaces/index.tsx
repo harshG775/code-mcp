@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Folder, MoreHorizontal, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { CopyButton } from "#/components/copy-button";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -43,9 +44,14 @@ function Workspaces() {
     const active = workspaces.find((w) => w.id === activeId) ?? null;
     const others = workspaces.filter((w) => w.id !== activeId);
 
-    async function onOpen(id: string) {
-        await openWorkspace({ data: { id } });
-        await router.invalidate();
+    async function onOpen(w: Workspace) {
+        try {
+            await openWorkspace({ data: { id: w.id } });
+            await router.invalidate();
+            toast.success(`Claude is now working in ${w.name}`);
+        } catch {
+            toast.error("Could not switch workspace", { description: "Try again in a moment." });
+        }
     }
 
     const addButton = (
@@ -113,7 +119,7 @@ function Workspaces() {
                     <CardHeader>
                         <CardTitle>No workspace is open</CardTitle>
                         <CardDescription>
-                            Claude can't use any tools until you open one. Pick a workspace below.
+                            Claude can't use any tools until you open one. Pick one below.
                         </CardDescription>
                     </CardHeader>
                     <CardFooter>
@@ -157,7 +163,7 @@ function Workspaces() {
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center justify-end gap-1">
-                                                <Button variant="outline" size="sm" onClick={() => void onOpen(w.id)}>
+                                                <Button variant="outline" size="sm" onClick={() => void onOpen(w)}>
                                                     Open
                                                 </Button>
                                                 <DropdownMenu>

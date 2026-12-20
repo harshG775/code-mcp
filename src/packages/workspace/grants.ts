@@ -1,6 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { db } from "#/packages/db";
-import { clientGrant, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "#/packages/db/schema";
+import {
+    clientGrant,
+    oauthAccessToken,
+    oauthClient,
+    oauthConsent,
+    oauthRefreshToken,
+    toolCall,
+} from "#/packages/db/schema";
 import type { AccessLevel } from "#/packages/db/schema";
 
 /** What a connected app may do. A connection that predates grants keeps full access until the owner changes it. */
@@ -41,6 +48,13 @@ export async function listConnections(userId: string) {
         .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
         .where(eq(oauthConsent.userId, userId));
 
+    const used = await db
+        .select({ clientId: toolCall.clientId, lastUsed: max(toolCall.startedAt) })
+        .from(toolCall)
+        .where(eq(toolCall.userId, userId))
+        .groupBy(toolCall.clientId);
+    const lastUsed = new Map(used.map((row) => [row.clientId, row.lastUsed]));
+
     // An app can have several consent rows (one per past authorization); show it once.
     const latest = new Map(consents.map((c) => [c.clientId, c]));
     return Promise.all(
@@ -48,6 +62,7 @@ export async function listConnections(userId: string) {
             clientId: c.clientId,
             name: c.name ?? c.clientId,
             connectedAt: c.updatedAt,
+            lastUsedAt: lastUsed.get(c.clientId) ?? null,
             level: await getGrantLevel(userId, c.clientId),
         })),
     );

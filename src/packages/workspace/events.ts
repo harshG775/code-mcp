@@ -13,6 +13,9 @@ export type ToolCallEvent = {
     durationMs: number | null;
 };
 
+/** How long a command waits for an answer before it is denied. Shared so the card can show a countdown. */
+export const APPROVAL_TIMEOUT_MS = 2 * 60_000;
+
 export type PendingApproval = { id: string; command: string; cwd: string; createdAt: number };
 
 export type LiveEvent = { type: "tool_call"; call: ToolCallEvent } | { type: "approvals"; pending: PendingApproval[] };

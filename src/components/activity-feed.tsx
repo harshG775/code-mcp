@@ -1,4 +1,19 @@
-import { Ban, Check, ChevronRight, Loader2, X } from "lucide-react";
+import {
+    Ban,
+    Check,
+    ChevronRight,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    Clock,
+    Loader2,
+    Pause,
+    Play,
+    Search,
+    X,
+} from "lucide-react";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
+import { usePendingApprovals } from "#/packages/workspace/approvals-store";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "#/components/ui/select";
 import { cn } from "cn";
@@ -67,7 +82,7 @@ function callDot(call: ToolCallEvent) {
 const PREVIEW_LINES = 3;
 
 /** One tool call: a command-style box for what it targeted, and a result strip underneath. */
-function CallBlock({ call }: { call: ToolCallEvent }) {
+function CallBlock({ call, waiting }: { call: ToolCallEvent; waiting: boolean }) {
     const [expanded, setExpanded] = useState(false);
     const isBash = call.tool === "bash";
     const lines = call.target.split("\n");
@@ -106,7 +121,15 @@ function CallBlock({ call }: { call: ToolCallEvent }) {
                     </div>
                 )}
                 <div className="flex items-center gap-2 border-t px-3 py-2 text-xs">
-                    {call.status === "running" && (
+                    {call.status === "running" && waiting && (
+                        <>
+                            <Clock className="size-3.5 text-amber-600" />
+                            <span className="font-medium text-amber-700 dark:text-amber-500">
+                                Waiting for your approval
+                            </span>
+                        </>
+                    )}
+                    {call.status === "running" && !waiting && (
                         <>
                             <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
                             <span className="text-muted-foreground">Running</span>
@@ -141,13 +164,16 @@ function GroupEntry({
     showProject,
     open,
     onToggle,
+    waitingIds,
 }: {
     group: CallGroup;
     showProject: boolean;
     open: boolean;
     onToggle: () => void;
+    waitingIds: Set<string>;
 }) {
     const { failed, denied } = groupHealth(group.calls);
+    const waiting = group.calls.filter((call) => waitingIds.has(call.id)).length;
     const newest = group.calls.at(-1)!;
     const where = [showProject ? (group.workspaceName ?? "No project open") : null, group.clientName]
         .filter(Boolean)
@@ -165,6 +191,11 @@ function GroupEntry({
                 <span className="min-w-0 space-y-0.5">
                     <span className="flex items-center gap-1.5 text-sm font-medium">
                         {summarize(group.calls)}
+                        {waiting > 0 && (
+                            <span className="font-medium text-amber-700 dark:text-amber-500">
+                                · needs your approval
+                            </span>
+                        )}
                         {failed > 0 && <span className="font-normal text-destructive">· {failed} failed</span>}
                         {denied > 0 && <span className="font-normal text-muted-foreground">· {denied} denied</span>}
                         <ChevronRight
@@ -186,7 +217,7 @@ function GroupEntry({
             {open && (
                 <ol className="mt-3 mb-2 ml-1 space-y-4 border-l">
                     {group.calls.map((call) => (
-                        <CallBlock key={call.id} call={call} />
+                        <CallBlock key={call.id} call={call} waiting={waitingIds.has(call.id)} />
                     ))}
                 </ol>
             )}
@@ -202,34 +233,94 @@ type Props = {
     workspaceId?: string;
 };
 
+const RANGES: FilterItem[] = [
+    { value: "all", label: "All time" },
+    { value: "1h", label: "Last hour" },
+    { value: "24h", label: "Last 24 hours" },
+    { value: "7d", label: "Last 7 days" },
+];
+const RANGE_MS: Record<string, number> = { "1h": 60 * 60_000, "24h": DAY_MS, "7d": 7 * DAY_MS };
+
+const ORDERS: FilterItem[] = [
+    { value: "newest", label: "Newest first" },
+    { value: "oldest", label: "Oldest first" },
+];
+
+/** Adds calls to the list, replacing any with the same id, newest first. */
+function merge(current: ToolCallEvent[], incoming: ToolCallEvent[]) {
+    const ids = new Set(incoming.map((call) => call.id));
+    return [...incoming, ...current.filter((row) => !ids.has(row.id))]
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .slice(0, MAX_ROWS);
+}
+
+function matches(call: ToolCallEvent, query: string) {
+    const text = [TOOL_TITLES[call.tool], call.tool, call.target, call.error, call.clientName, call.workspaceName]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+    return query
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean)
+        .every((word) => text.includes(word));
+}
+
 export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
     const [rows, setRows] = useState(initial);
     const [project, setProject] = useState("all");
     const [tool, setTool] = useState("all");
     const [status, setStatus] = useState("all");
+    const [range, setRange] = useState("all");
+    const [order, setOrder] = useState("newest");
+    const [query, setQuery] = useState("");
     const [override, setOverride] = useState<Record<string, boolean>>({});
     const [now, setNow] = useState(() => Date.now());
+    const [paused, setPaused] = useState(false);
+    const [held, setHeld] = useState<ToolCallEvent[]>([]);
+    const pausedRef = useRef(false);
     const opened = useRef(false);
+    const searchRef = useRef<HTMLInputElement>(null);
+    const pending = usePendingApprovals();
 
     useEffect(() => setRows(initial), [initial]);
+
+    useEffect(() => {
+        pausedRef.current = paused;
+    }, [paused]);
 
     useEffect(() => {
         const tick = setInterval(() => setNow(Date.now()), 30_000);
         return () => clearInterval(tick);
     }, []);
 
+    // "/" jumps to the search box, like on most dashboards.
     useEffect(() => {
-        const refresh = () => void getActivity({ data: { workspaceId } }).then(setRows, () => undefined);
+        function onKey(event: KeyboardEvent) {
+            const target = event.target as HTMLElement | null;
+            const typing = target?.closest("input, textarea, select, [contenteditable]");
+            if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey) {
+                event.preventDefault();
+                searchRef.current?.focus();
+            }
+        }
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
+
+    useEffect(() => {
+        const refresh = () => {
+            if (pausedRef.current) return;
+            void getActivity({ data: { workspaceId } }).then(setRows, () => undefined);
+        };
         const stopPolling = pollWhileNotLive(refresh, 4_000);
         const stop = subscribeLive(
             (event) => {
                 if (event.type !== "tool_call") return;
                 const call = event.call;
                 if (workspaceId && call.workspaceId !== workspaceId) return;
-                setRows((current) => {
-                    const without = current.filter((row) => row.id !== call.id);
-                    return [call, ...without].sort((a, b) => b.startedAt - a.startedAt).slice(0, MAX_ROWS);
-                });
+                if (pausedRef.current) setHeld((current) => merge(current, [call]));
+                else setRows((current) => merge(current, [call]));
             },
             () => {
                 // After a dropped connection, reload what may have been missed.
@@ -243,6 +334,12 @@ export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
         };
     }, [workspaceId]);
 
+    function resume() {
+        setRows((current) => merge(current, held));
+        setHeld([]);
+        setPaused(false);
+    }
+
     const summary = useMemo(() => {
         const recent = rows.filter((row) => now - row.startedAt < DAY_MS);
         return {
@@ -252,14 +349,42 @@ export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
         };
     }, [rows, now]);
 
+    // A running shell command that matches a pending approval card is waiting on the owner, not running.
+    const waitingIds = useMemo(() => {
+        const ids = new Set<string>();
+        for (const row of rows) {
+            if (row.status !== "running" || row.tool !== "bash") continue;
+            if (pending.some((p) => p.command === row.target || p.command.startsWith(row.target))) ids.add(row.id);
+        }
+        return ids;
+    }, [rows, pending]);
+
     const toolNames = useMemo(() => [...new Set(rows.map((row) => row.tool))].sort(), [rows]);
+    const cutoff = range === "all" ? 0 : now - RANGE_MS[range];
     const shown = rows.filter(
         (row) =>
             (project === "all" || (project === "none" ? row.workspaceId === null : row.workspaceId === project)) &&
             (tool === "all" || row.tool === tool) &&
-            (status === "all" || row.status === status),
+            (status === "all" || row.status === status) &&
+            row.startedAt >= cutoff &&
+            matches(row, query),
     );
-    const groups = useMemo(() => groupCalls(shown), [shown]);
+    const groups = useMemo(() => {
+        const grouped = groupCalls(shown);
+        return order === "oldest" ? grouped.reverse() : grouped;
+    }, [shown, order]);
+
+    const isOpen = (group: CallGroup) => override[group.key] ?? groupHealth(group.calls).running > 0;
+    const anyClosed = groups.some((group) => !isOpen(group));
+    const filtered = project !== "all" || tool !== "all" || status !== "all" || range !== "all" || query.trim() !== "";
+
+    function clearFilters() {
+        setProject("all");
+        setTool("all");
+        setStatus("all");
+        setRange("all");
+        setQuery("");
+    }
 
     const projectItems: FilterItem[] = [
         { value: "all", label: "All projects" },
@@ -269,31 +394,86 @@ export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-2">
-                {!workspaceId && <Filter label="Project" value={project} onChange={setProject} items={projectItems} />}
-                <Filter
-                    label="Tool"
-                    value={tool}
-                    onChange={setTool}
-                    items={[{ value: "all", label: "All tools" }, ...toolNames.map((t) => ({ value: t, label: t }))]}
-                />
-                <Filter
-                    label="Status"
-                    value={status}
-                    onChange={setStatus}
-                    items={[
-                        { value: "all", label: "Any status" },
-                        { value: "running", label: "Running" },
-                        { value: "ok", label: "Done" },
-                        { value: "error", label: "Failed" },
-                        { value: "denied", label: "Denied" },
-                    ]}
-                />
-                <p className="ml-auto text-xs text-muted-foreground" aria-live="polite">
-                    {summary.calls} {summary.calls === 1 ? "call" : "calls"} in the last 24 hours
-                    {summary.failed > 0 && <span className="text-destructive"> · {summary.failed} failed</span>}
-                    {summary.running > 0 && ` · ${summary.running} running`}
-                </p>
+            <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-48 flex-1">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            ref={searchRef}
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder="Search commands, files, errors (press /)"
+                            aria-label="Search activity"
+                            className="pr-8 pl-8"
+                        />
+                        {query && (
+                            <button
+                                type="button"
+                                aria-label="Clear search"
+                                onClick={() => setQuery("")}
+                                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        )}
+                    </div>
+                    <Button
+                        type="button"
+                        variant={paused ? "default" : "outline"}
+                        onClick={() => (paused ? resume() : setPaused(true))}
+                        aria-pressed={paused}
+                    >
+                        {paused ? <Play /> : <Pause />}
+                        {paused ? (held.length > 0 ? `Resume · ${held.length} new` : "Resume") : "Pause live"}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={groups.length === 0}
+                        onClick={() => setOverride(Object.fromEntries(groups.map((g) => [g.key, anyClosed])))}
+                    >
+                        {anyClosed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+                        {anyClosed ? "Expand all" : "Collapse all"}
+                    </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {!workspaceId && (
+                        <Filter label="Project" value={project} onChange={setProject} items={projectItems} />
+                    )}
+                    <Filter
+                        label="Tool"
+                        value={tool}
+                        onChange={setTool}
+                        items={[
+                            { value: "all", label: "All tools" },
+                            ...toolNames.map((t) => ({ value: t, label: TOOL_TITLES[t] ?? t })),
+                        ]}
+                    />
+                    <Filter
+                        label="Status"
+                        value={status}
+                        onChange={setStatus}
+                        items={[
+                            { value: "all", label: "Any status" },
+                            { value: "running", label: "Running" },
+                            { value: "ok", label: "Done" },
+                            { value: "error", label: "Failed" },
+                            { value: "denied", label: "Denied" },
+                        ]}
+                    />
+                    <Filter label="Time range" value={range} onChange={setRange} items={RANGES} />
+                    <Filter label="Order" value={order} onChange={setOrder} items={ORDERS} />
+                    {filtered && (
+                        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                            Clear filters
+                        </Button>
+                    )}
+                    <p className="ml-auto text-xs text-muted-foreground" aria-live="polite">
+                        {summary.calls} {summary.calls === 1 ? "call" : "calls"} in the last 24 hours
+                        {summary.failed > 0 && <span className="text-destructive"> · {summary.failed} failed</span>}
+                        {summary.running > 0 && ` · ${summary.running} running`}
+                    </p>
+                </div>
             </div>
 
             {groups.length === 0 ? (
@@ -301,11 +481,16 @@ export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
                     <p className="font-medium">
                         {rows.length === 0 ? "No tool calls yet" : "Nothing matches these filters"}
                     </p>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="mx-auto max-w-sm text-sm text-muted-foreground">
                         {rows.length === 0
-                            ? "When Claude reads, edits or runs something, it shows up here as it happens."
-                            : "Clear a filter to see more."}
+                            ? "When Claude reads, edits or runs something, it shows up here as it happens. Ask Claude to look at a file to try it."
+                            : "Try a different search, or clear the filters to see everything."}
                     </p>
+                    {rows.length > 0 && filtered && (
+                        <Button type="button" variant="outline" className="mt-4" onClick={clearFilters}>
+                            Clear filters
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <ol className="ml-1 space-y-5 border-l">
@@ -326,7 +511,8 @@ export function ActivityFeed({ initial, workspaces, workspaceId }: Props) {
                                 <GroupEntry
                                     group={group}
                                     showProject={!workspaceId}
-                                    open={override[group.key] ?? defaultOpen}
+                                    open={isOpen(group)}
+                                    waitingIds={waitingIds}
                                     onToggle={() =>
                                         setOverride((current) => ({
                                             ...current,

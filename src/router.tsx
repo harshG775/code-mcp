@@ -1,4 +1,5 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
+import { PageError, PageSkeleton } from "./components/page-states";
 import { routeTree } from "./routeTree.gen";
 
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
@@ -14,6 +15,8 @@ export function getRouter() {
         scrollRestoration: true,
         defaultPreload: "intent",
         defaultPreloadStaleTime: 0,
+        defaultPendingComponent: PageSkeleton,
+        defaultErrorComponent: PageError,
     });
 
     setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient });

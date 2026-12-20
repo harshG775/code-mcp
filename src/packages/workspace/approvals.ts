@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "#/packages/db";
 import { userSetting } from "#/packages/db/schema";
-import { publish } from "./events";
+import { APPROVAL_TIMEOUT_MS, publish } from "./events";
 
-export const APPROVAL_TIMEOUT_MS = 2 * 60_000;
 const MAX_PENDING_PER_USER = 10;
 
 type Pending = {

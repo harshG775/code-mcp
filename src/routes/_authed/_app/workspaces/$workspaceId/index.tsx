@@ -1,6 +1,7 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
 import { Pencil, Plug, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { CopyButton } from "#/components/copy-button";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -24,6 +25,7 @@ function WorkspaceOverview() {
     async function onOpen() {
         await openWorkspace({ data: { id: workspace.id } });
         await router.invalidate();
+        toast.success(`Claude is now working in ${workspace.name}`);
     }
 
     return (

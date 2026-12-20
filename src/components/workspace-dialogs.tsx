@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { CopyButton } from "#/components/copy-button";
 import { FolderPicker } from "#/components/folder-picker";
 import {
@@ -47,6 +48,7 @@ export function AddWorkspaceDialog({ trigger }: { trigger: React.ReactElement })
         try {
             await createWorkspace({ data: { path, name: name.trim() || undefined } });
             await router.invalidate();
+            toast.success("Workspace added");
             setOpen(false);
             setPath("");
             setName("");
@@ -123,6 +125,7 @@ export function RenameWorkspaceDialog({
         try {
             await renameWorkspace({ data: { id: workspace.id, name } });
             await router.invalidate();
+            toast.success("Workspace renamed");
             onOpenChange(false);
         } catch (err) {
             setError(errorMessage(err));
@@ -175,8 +178,14 @@ export function DeleteWorkspaceDialog({
     const router = useRouter();
 
     async function onConfirm() {
-        await deleteWorkspace({ data: { id: workspace.id } });
+        try {
+            await deleteWorkspace({ data: { id: workspace.id } });
+        } catch {
+            toast.error("Could not delete the workspace", { description: "Try again in a moment." });
+            return;
+        }
         await router.invalidate();
+        toast.success(`Deleted ${workspace.name}`, { description: "The folder itself was not touched." });
         await onDeleted?.();
     }
 

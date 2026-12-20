@@ -28,12 +28,18 @@ function SignIn() {
         const email = get("email");
         const password = get("password");
 
-        const { error } = setup
+        const { data, error } = setup
             ? await authClient.signUp.email({ email, password, name: get("name") })
             : await authClient.signIn.email({ email, password });
 
         setPending(false);
         if (error) return setError(error.message ?? "Something went wrong");
+
+        // Mid OAuth flow the server returns the URL to resume authorization at (consent page or client callback).
+        if (data && "redirect" in data && data.redirect && "url" in data && typeof data.url === "string") {
+            window.location.href = data.url;
+            return;
+        }
 
         await router.invalidate();
         await router.navigate({ to: "/" });

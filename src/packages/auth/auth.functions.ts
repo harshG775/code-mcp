@@ -16,3 +16,19 @@ export const signOut = createServerFn({ method: "POST" }).handler(async () => {
         headers: getRequestHeaders(),
     });
 });
+
+/** Public display info for an OAuth client (name and logo), for the consent screen. */
+export const getOAuthClientInfo = createServerFn({ method: "GET" })
+    .validator((data: { clientId: string }) => data)
+    .handler(async ({ data }) => {
+        if (!data.clientId) return null;
+        try {
+            const client = await auth.api.getOAuthClientPublic({
+                query: { client_id: data.clientId },
+                headers: getRequestHeaders(),
+            });
+            return { client_name: client.client_name ?? null, logo_uri: client.logo_uri ?? null };
+        } catch {
+            return null;
+        }
+    });

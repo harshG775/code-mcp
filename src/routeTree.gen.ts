@@ -11,9 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteRouteImport } from './routes/_auth/route'
 import { Route as AuthedRouteRouteImport } from './routes/_authed/route'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedConsentRouteImport } from './routes/_authed/consent'
+import { Route as McpIndexRouteImport } from './routes/mcp/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiLogosSlugRouteImport } from './routes/api/logos/$slug'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
   id: '/_auth',
@@ -21,6 +25,11 @@ const AuthRouteRoute = AuthRouteRouteImport.update({
 } as any)
 const AuthedRouteRoute = AuthedRouteRouteImport.update({
   id: '/_authed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthSignInRoute = AuthSignInRouteImport.update({
@@ -33,48 +42,96 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthedRouteRoute,
 } as any)
+const AuthedConsentRoute = AuthedConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
+  getParentRoute: () => AuthedRouteRoute,
+} as any)
+const McpIndexRoute = McpIndexRouteImport.update({
+  id: '/mcp/',
+  path: '/mcp/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLogosSlugRoute = ApiLogosSlugRouteImport.update({
+  id: '/api/logos/$slug',
+  path: '/api/logos/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
+  '/consent': typeof AuthedConsentRoute
+  '/mcp/': typeof McpIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/logos/$slug': typeof ApiLogosSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthedIndexRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/sign-in': typeof AuthSignInRoute
+  '/consent': typeof AuthedConsentRoute
+  '/mcp': typeof McpIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/logos/$slug': typeof ApiLogosSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_auth': typeof AuthRouteRouteWithChildren
   '/_authed': typeof AuthedRouteRouteWithChildren
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_auth/sign-in': typeof AuthSignInRoute
+  '/_authed/consent': typeof AuthedConsentRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/mcp/': typeof McpIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/logos/$slug': typeof ApiLogosSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in' | '/api/auth/$'
+  fullPaths:
+    | '/'
+    | '/.well-known/$'
+    | '/sign-in'
+    | '/consent'
+    | '/mcp/'
+    | '/api/auth/$'
+    | '/api/logos/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/sign-in' | '/api/auth/$'
+  to:
+    | '/'
+    | '/.well-known/$'
+    | '/sign-in'
+    | '/consent'
+    | '/mcp'
+    | '/api/auth/$'
+    | '/api/logos/$slug'
   id:
     | '__root__'
     | '/_auth'
     | '/_authed'
+    | '/.well-known/$'
     | '/_auth/sign-in'
+    | '/_authed/consent'
     | '/_authed/'
+    | '/mcp/'
     | '/api/auth/$'
+    | '/api/logos/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthRouteRoute: typeof AuthRouteRouteWithChildren
   AuthedRouteRoute: typeof AuthedRouteRouteWithChildren
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
+  McpIndexRoute: typeof McpIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiLogosSlugRoute: typeof ApiLogosSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -93,6 +150,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_auth/sign-in': {
       id: '/_auth/sign-in'
       path: '/sign-in'
@@ -107,11 +171,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedIndexRouteImport
       parentRoute: typeof AuthedRouteRoute
     }
+    '/_authed/consent': {
+      id: '/_authed/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof AuthedConsentRouteImport
+      parentRoute: typeof AuthedRouteRoute
+    }
+    '/mcp/': {
+      id: '/mcp/'
+      path: '/mcp'
+      fullPath: '/mcp/'
+      preLoaderRoute: typeof McpIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/logos/$slug': {
+      id: '/api/logos/$slug'
+      path: '/api/logos/$slug'
+      fullPath: '/api/logos/$slug'
+      preLoaderRoute: typeof ApiLogosSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -130,10 +215,12 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 )
 
 interface AuthedRouteRouteChildren {
+  AuthedConsentRoute: typeof AuthedConsentRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
 }
 
 const AuthedRouteRouteChildren: AuthedRouteRouteChildren = {
+  AuthedConsentRoute: AuthedConsentRoute,
   AuthedIndexRoute: AuthedIndexRoute,
 }
 
@@ -144,7 +231,10 @@ const AuthedRouteRouteWithChildren = AuthedRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   AuthRouteRoute: AuthRouteRouteWithChildren,
   AuthedRouteRoute: AuthedRouteRouteWithChildren,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
+  McpIndexRoute: McpIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiLogosSlugRoute: ApiLogosSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "#/components/ui/card";
 import { answerApproval, getApprovalState } from "#/packages/workspace/approvals.functions";
+import type { PendingApproval } from "#/packages/workspace/events";
+import { pollWhileNotLive, subscribeLive } from "#/packages/workspace/live-client";
 
 /** Makes invisible characters (control, zero-width, bidi overrides) visible so they cannot disguise a command. */
 function showHidden(text: string): string {
@@ -10,28 +12,25 @@ function showHidden(text: string): string {
     );
 }
 
-type Pending = Awaited<ReturnType<typeof getApprovalState>>["pending"];
-
 /** Shows commands Claude is waiting to run, on every signed-in page, so they can be approved or denied. */
 export function BashApprovals() {
-    const [pending, setPending] = useState<Pending>([]);
+    const [pending, setPending] = useState<PendingApproval[]>([]);
 
     useEffect(() => {
-        let active = true;
-        async function poll() {
-            if (document.visibilityState !== "visible") return;
-            try {
-                const state = await getApprovalState();
-                if (active) setPending(state.pending);
-            } catch {
-                // Signed out or server restarting: the next poll tries again.
-            }
-        }
-        void poll();
-        const timer = setInterval(() => void poll(), 1500);
+        // The server sends the current list on connect, then every change.
+        const stop = subscribeLive((event) => {
+            if (event.type === "approvals") setPending(event.pending);
+        });
+        // Quick tunnels do not pass server-sent events through, so ask directly when the stream is quiet.
+        const stopPolling = pollWhileNotLive(() => {
+            void getApprovalState().then(
+                (state) => setPending(state.pending),
+                () => undefined,
+            );
+        }, 2_000);
         return () => {
-            active = false;
-            clearInterval(timer);
+            stop();
+            stopPolling();
         };
     }, []);
 

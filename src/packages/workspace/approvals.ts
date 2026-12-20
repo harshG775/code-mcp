@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "#/packages/db";
 import { userSetting } from "#/packages/db/schema";
+import { publish } from "./events";
 
 export const APPROVAL_TIMEOUT_MS = 2 * 60_000;
 const MAX_PENDING_PER_USER = 10;
@@ -54,6 +55,7 @@ export function askForApproval(
             clearTimeout(timer);
             signal?.removeEventListener("abort", onAbort);
             pending.delete(id);
+            publish(userId, { type: "approvals", pending: listPendingApprovals(userId) });
             resolve(result);
         };
         const onAbort = () => finish("cancelled");
@@ -67,6 +69,7 @@ export function askForApproval(
             createdAt: Date.now(),
             decide: (approved) => finish(approved ? "approved" : "denied"),
         });
+        publish(userId, { type: "approvals", pending: listPendingApprovals(userId) });
     });
 }
 

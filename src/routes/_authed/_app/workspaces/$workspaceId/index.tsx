@@ -1,38 +1,21 @@
-import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Pencil, Plug, Trash2 } from "lucide-react";
+import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
+import { Pencil, Plug, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { CopyButton } from "#/components/copy-button";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "#/components/ui/card";
 import { ConnectDialog, DeleteWorkspaceDialog, RenameWorkspaceDialog } from "#/components/workspace-dialogs";
-import { getMcpUrl, getWorkspace, openWorkspace } from "#/packages/workspace/workspace.functions";
+import { openWorkspace } from "#/packages/workspace/workspace.functions";
 
-export const Route = createFileRoute("/_authed/_app/workspaces/$workspaceId")({
-    loader: async ({ params }) => {
-        const [workspace, mcpUrl] = await Promise.all([
-            getWorkspace({ data: { id: params.workspaceId } }),
-            getMcpUrl(),
-        ]);
-        if (!workspace) throw notFound();
-        return { workspace, mcpUrl };
-    },
-    notFoundComponent: () => (
-        <div className="flex flex-col items-start gap-4">
-            <div className="space-y-1">
-                <h1 className="text-xl font-semibold tracking-tight">Workspace not found</h1>
-                <p className="text-sm text-muted-foreground">It may have been deleted.</p>
-            </div>
-            <Button variant="outline" render={<Link to="/workspaces" />}>
-                <ArrowLeft /> All workspaces
-            </Button>
-        </div>
-    ),
-    component: WorkspaceDetail,
+const parent = getRouteApi("/_authed/_app/workspaces/$workspaceId");
+
+export const Route = createFileRoute("/_authed/_app/workspaces/$workspaceId/")({
+    component: WorkspaceOverview,
 });
 
-function WorkspaceDetail() {
-    const { workspace, mcpUrl } = Route.useLoaderData();
+function WorkspaceOverview() {
+    const { workspace, mcpUrl } = parent.useLoaderData();
     const router = useRouter();
     const [renameOpen, setRenameOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
@@ -44,11 +27,7 @@ function WorkspaceDetail() {
     }
 
     return (
-        <div className="space-y-6">
-            <Button variant="ghost" size="sm" render={<Link to="/workspaces" />}>
-                <ArrowLeft /> All workspaces
-            </Button>
-
+        <>
             <Card>
                 <CardHeader>
                     {workspace.isActive && (
@@ -93,6 +72,6 @@ function WorkspaceDetail() {
                 onOpenChange={setDeleteOpen}
                 onDeleted={() => router.navigate({ to: "/workspaces" })}
             />
-        </div>
+        </>
     );
 }

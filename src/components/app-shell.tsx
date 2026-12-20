@@ -18,6 +18,7 @@ type ShellUser = { name: string; email: string; image?: string | null };
 const NAV = [
     { to: "/workspaces", label: "Workspaces" },
     { to: "/connections", label: "Claude access" },
+    { to: "/observability", label: "Observability" },
 ] as const;
 
 export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {

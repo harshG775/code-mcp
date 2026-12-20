@@ -4,11 +4,18 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { auth, MCP_RESOURCE } from "#/packages/auth/auth";
 import type { AccessLevel } from "#/packages/db/schema";
+import { db } from "#/packages/db";
+import { oauthClient } from "#/packages/db/schema";
 import { registerWorkspaceTools } from "#/packages/workspace";
+import { auditedServer } from "#/packages/workspace/audit";
 import { getGrantLevel } from "#/packages/workspace/grants";
 import { getActiveWorkspace } from "#/packages/workspace/selection";
+import { eq } from "drizzle-orm";
 
-function createMcpServer(userId: string, level: AccessLevel, signal: AbortSignal): McpServer {
+type Caller = { userId: string; clientId: string; clientName: string };
+
+function createMcpServer(caller: Caller, level: AccessLevel, signal: AbortSignal): McpServer {
+    const { userId } = caller;
     const server = new McpServer(
         { name: "code-mcp", version: "1.0.0" },
         {
@@ -18,7 +25,7 @@ function createMcpServer(userId: string, level: AccessLevel, signal: AbortSignal
     );
 
     registerWorkspaceTools(
-        server,
+        auditedServer(server, caller),
         {
             userId,
             signal,
@@ -43,6 +50,10 @@ const handleMcpRequest = requireMcpAuth(
 
         const clientId = typeof claims.azp === "string" ? claims.azp : "";
         const level = await getGrantLevel(claims.sub, clientId);
+        const [client] = await db
+            .select({ name: oauthClient.name })
+            .from(oauthClient)
+            .where(eq(oauthClient.clientId, clientId));
         if (level === "none") {
             return Response.json(
                 { jsonrpc: "2.0", error: { code: -32001, message: "Access for this app was revoked." }, id: null },
@@ -51,7 +62,11 @@ const handleMcpRequest = requireMcpAuth(
         }
 
         const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        await createMcpServer(claims.sub, level, request.signal).connect(transport);
+        await createMcpServer(
+            { userId: claims.sub, clientId, clientName: client?.name ?? clientId },
+            level,
+            request.signal,
+        ).connect(transport);
         return transport.handleRequest(request);
     },
     { resource: MCP_RESOURCE },

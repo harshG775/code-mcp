@@ -21,6 +21,7 @@ const config = defineConfig({
         options: { typeAware: true, typeCheck: true },
     },
     resolve: { tsconfigPaths: true },
+    server: { allowedHosts: [".trycloudflare.com"] },
     plugins: lazyPlugins(() => [
         devtools(),
         nitro({ rollupConfig: { external: [/^@sentry\//] } }),

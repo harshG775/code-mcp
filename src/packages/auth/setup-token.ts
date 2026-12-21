@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
-export const SETUP_TOKEN_HEADER = "x-setup-token";
+export { SETUP_TOKEN_HEADER } from "./setup-token-header";
 
 const state = globalThis as typeof globalThis & { __setupToken?: { value: string; announced: boolean } };
 

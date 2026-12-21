@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { authClient } from "#/packages/auth/auth-client";
 import { needsOwnerSetup } from "#/packages/auth/auth.functions";
-import { SETUP_TOKEN_HEADER } from "#/packages/auth/setup-token";
+import { SETUP_TOKEN_HEADER } from "#/packages/auth/setup-token-header";
 
 export const Route = createFileRoute("/_auth/sign-in")({
     loader: async () => ({ setup: await needsOwnerSetup() }),

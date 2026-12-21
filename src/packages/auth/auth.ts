@@ -14,7 +14,11 @@ import { claimOwnerSignup, isValidSetupToken, SETUP_TOKEN_HEADER } from "#/packa
 export const MCP_RESOURCE = `${env.SERVER_URL}/mcp`;
 
 export const auth = betterAuth({
+    // The public (tunnel) URL: OAuth issuer and MCP resource, so remote AIs must see this one.
     baseURL: env.SERVER_URL,
+    // The dashboard is used at localhost, so its sign-in requests must pass the origin check even when
+    // baseURL is a tunnel URL. Only this app's own port is trusted: cookies are shared across localhost ports.
+    trustedOrigins: [`http://localhost:${env.PORT}`, `http://127.0.0.1:${env.PORT}`],
     database: drizzleAdapter(db, {
         provider: "sqlite",
         schema: schema,
@@ -23,7 +27,12 @@ export const auth = betterAuth({
     rateLimit: { enabled: true },
     // Behind the Cloudflare tunnel the real client address is in these headers. Without them every visitor
     // would share one rate-limit bucket, and a stranger could lock the owner out of signing in.
-    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] } },
+    advanced: {
+        ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
+        // With an https baseURL, better-auth adds the Secure flag and a __Secure- cookie name. That would sign you out
+        // whenever SERVER_URL flips between localhost and a tunnel, and Safari refuses Secure cookies on http://localhost.
+        useSecureCookies: false,
+    },
     databaseHooks: {
         user: {
             create: {

@@ -4,7 +4,6 @@ import { z } from "zod";
 export const env = createEnv({
     server: {
         SERVER_URL: z.url().optional(),
-        PORT: z.coerce.number().int().positive().default(3000),
         DB_FILE_NAME: z.string(),
     },
 

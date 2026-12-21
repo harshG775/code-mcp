@@ -8,16 +8,16 @@ Built with TanStack Start, Better Auth (MCP OAuth), Drizzle with SQLite (libsql)
 
 ## What Claude can do
 
-| Tool          | What it does                                                                |
-| ------------- | --------------------------------------------------------------------------- |
-| `read_file`   | Read a file (with line ranges). `.env` files are blocked.                   |
-| `write_file`  | Create or overwrite a file. Requires reading an existing file first.        |
-| `edit_file`   | Replace exact text in a file. Fails if the file changed since it was read.  |
-| `glob`        | Find files by pattern. Respects `.gitignore`.                               |
+| Tool          | What it does                                                              |
+| ------------- | ------------------------------------------------------------------------- |
+| `read_file`   | Read a file (with line ranges). `.env` files are blocked.                 |
+| `write_file`  | Create or overwrite a file. Requires reading an existing file first.      |
+| `edit_file`   | Replace exact text in a file. Fails if the file changed since it was read. |
+| `glob`        | Find files by pattern. Respects `.gitignore`.                             |
 | `grep`        | Search file contents with a regex. Respects `.gitignore`, has a time limit. |
-| `bash`        | Run a shell command, in the foreground or as a background task.             |
-| `bash_output` | Read new output from a background task.                                     |
-| `kill_task`   | Stop a background task.                                                     |
+| `bash`        | Run a shell command, in the foreground or as a background task.           |
+| `bash_output` | Read new output from a background task.                                   |
+| `kill_task`   | Stop a background task.                                                   |
 
 All of them work only inside the **active workspace**. You can switch the active workspace at any time from the dashboard; Claude does not need to reconnect.
 
@@ -44,14 +44,14 @@ Claude needs a public HTTPS URL, so run the dev server behind a Cloudflare quick
 pnpm dev:tunnel
 ```
 
-It prints two URLs and starts the app with `SERVER_URL` set to the tunnel URL. Use the dashboard at `http://localhost:3000` as usual. The tunnel is only for the AI to reach `/mcp`. Then:
+It prints the tunnel URL and starts the app with `SERVER_URL` set to it. Then:
 
-1. Open the dashboard at `http://localhost:3000` and add a workspace (a project folder).
-2. Choose **Connect Claude** and copy the connector URL (it points at the tunnel).
+1. Sign in at the tunnel URL and add a workspace (a project folder).
+2. Choose **Connect Claude** and copy the connector URL.
 3. In Claude, open Settings, then Connectors, and add a custom connector with that URL.
-4. Claude opens the tunnel URL to authorize. Sign in there if asked, pick what Claude may do, then allow it.
+4. On the consent screen, pick what Claude may do, then allow it.
 
-Your dashboard session lives on `localhost`, so it survives restarts. A quick tunnel URL changes on every start, so the connector must be re-added and you sign in once more at the new tunnel URL during step 4. A named tunnel (see Production) has a stable URL and avoids both.
+Quick tunnel URLs change on every start, so you will need to re-add the connector after a restart. Quick tunnels also do not pass server-sent events through; the dashboard detects this and falls back to polling automatically.
 
 ## The dashboard
 
@@ -87,26 +87,25 @@ Even so, treat the shell as full access to your user account: only connect apps 
 
 ## Configuration
 
-| Variable             | Required | Purpose                                                                                 |
-| -------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `DB_FILE_NAME`       | yes      | libsql database, for example `file:local.db`                                            |
-| `BETTER_AUTH_SECRET` | yes      | Secret used to sign sessions and tokens. Keep it private.                               |
-| `SERVER_URL`         | no       | Public base URL AIs connect to (tunnel). `pnpm dev:tunnel` sets it for you.             |
-| `PORT`               | no       | Port the server listens on (default 3000). Its localhost origin is trusted for sign-in. |
-| `OWNER_SETUP_TOKEN`  | no       | Fixed owner setup code. Otherwise one is printed to the console.                        |
+| Variable             | Required | Purpose                                                                    |
+| -------------------- | -------- | -------------------------------------------------------------------------- |
+| `DB_FILE_NAME`       | yes      | libsql database, for example `file:local.db`                               |
+| `BETTER_AUTH_SECRET` | yes      | Secret used to sign sessions and tokens. Keep it private.                  |
+| `SERVER_URL`         | no       | Public base URL of the server. `pnpm dev:tunnel` sets it for you.          |
+| `OWNER_SETUP_TOKEN`  | no       | Fixed owner setup code. Otherwise one is printed to the console.           |
 
 ## Scripts
 
-| Command            | What it does                                           |
-| ------------------ | ------------------------------------------------------ |
-| `pnpm dev`         | Start the dev server on port 3000                      |
-| `pnpm dev:tunnel`  | Start a Cloudflare quick tunnel and the dev server     |
-| `pnpm build`       | Production build (also regenerates `routeTree.gen.ts`) |
-| `pnpm db:generate` | Generate a migration from schema changes               |
-| `pnpm db:migrate`  | Apply migrations                                       |
-| `pnpm db:studio`   | Open Drizzle Studio                                    |
-| `vp check`         | Format, lint and type check                            |
-| `vp test`          | Run tests                                              |
+| Command             | What it does                                         |
+| ------------------- | ---------------------------------------------------- |
+| `pnpm dev`          | Start the dev server on port 3000                    |
+| `pnpm dev:tunnel`   | Start a Cloudflare quick tunnel and the dev server   |
+| `pnpm build`        | Production build (also regenerates `routeTree.gen.ts`) |
+| `pnpm db:generate`  | Generate a migration from schema changes             |
+| `pnpm db:migrate`   | Apply migrations                                     |
+| `pnpm db:studio`    | Open Drizzle Studio                                  |
+| `vp check`          | Format, lint and type check                          |
+| `vp test`           | Run tests                                            |
 
 ## Production
 

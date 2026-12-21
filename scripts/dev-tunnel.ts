@@ -15,8 +15,7 @@ const url = await new Promise<string>((resolve, reject) => {
     tunnel.once("exit", (code) => reject(new Error(`cloudflared exited early (code ${code})`)));
 });
 
-console.log(`\nDashboard (use this):  http://localhost:${port}`);
-console.log(`MCP tunnel (for AIs): ${url}/mcp\n`);
+console.log(`\nTunnel: ${url}\n`);
 
 // process.env wins over .env files, so no file needs rewriting.
 const dev = spawn("vp", ["dev", "--port", port], {

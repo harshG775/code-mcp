@@ -3,10 +3,14 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Label } from "#/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
 import { env } from "#/env";
 import { authClient } from "#/packages/auth/auth-client";
 import { describeScope, getKnownClient } from "#/packages/oauth/known-clients";
 import { getOAuthClientInfo, getSession } from "#/packages/auth/auth.functions";
+import { saveGrant } from "#/packages/workspace/grants.functions";
+import { LEVEL_OPTIONS, type GrantLevel } from "#/packages/workspace/grant-options";
 
 const APP_NAME = env.VITE_APP_TITLE;
 
@@ -25,7 +29,6 @@ export const Route = createFileRoute("/_authed/consent")({
         redirect_uri: typeof search.redirect_uri === "string" ? search.redirect_uri : undefined,
     }),
     loaderDeps: ({ search }) => ({ clientId: search.client_id }),
-    // Fetch everything the page shows up front so it renders once, fully populated.
     loader: async ({ location, deps }) => {
         const [session, client] = await Promise.all([getSession(), getOAuthClientInfo({ data: deps })]);
         if (!session?.user) {
@@ -48,9 +51,10 @@ function RouteComponent() {
 
     const [error, setError] = useState<string | null>(null);
     const [isPending, setIsPending] = useState<"allow" | "deny" | null>(null);
+    const [level, setLevel] = useState<GrantLevel>("full");
 
     const clientName = client?.client_name ?? client_id;
-    const known = getKnownClient(clientName);
+    const known = getKnownClient(clientName, client_id);
     const scopes = scope.split(" ").filter(Boolean);
     const requestedClaims = claims ? (JSON.parse(claims) as { userinfo?: Record<string, unknown> }) : undefined;
     const claimNames = requestedClaims?.userinfo ? Object.keys(requestedClaims.userinfo) : [];
@@ -66,6 +70,16 @@ function RouteComponent() {
     async function respond(accept: boolean) {
         setError(null);
         setIsPending(accept ? "allow" : "deny");
+
+        if (accept) {
+            try {
+                await saveGrant({ data: { clientId: client_id, level } });
+            } catch {
+                setIsPending(null);
+                setError("Could not save the access level. Try again.");
+                return;
+            }
+        }
 
         const { data, error: consentError } = await authClient.oauth2.consent({
             accept,
@@ -125,6 +139,29 @@ function RouteComponent() {
                     <div className="flex items-center justify-between">
                         <p className="text-sm font-medium">Permissions this app will be granted</p>
                         <span className="shrink-0 text-xs text-muted-foreground">{permissionCount} total</span>
+                    </div>
+                    <div className="space-y-2">
+                        <Label id="level-label" className="text-sm font-medium">
+                            What may {clientName} do in your workspace?
+                        </Label>
+                        <RadioGroup
+                            aria-labelledby="level-label"
+                            value={level}
+                            onValueChange={(value) => setLevel(value as GrantLevel)}
+                        >
+                            {LEVEL_OPTIONS.map((option) => (
+                                <Label
+                                    key={option.level}
+                                    className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 font-normal has-data-checked:border-primary has-data-checked:bg-primary/5"
+                                >
+                                    <RadioGroupItem value={option.level} className="mt-0.5" />
+                                    <span className="grid gap-0.5">
+                                        <span className="font-medium">{option.title}</span>
+                                        <span className="text-muted-foreground">{option.description}</span>
+                                    </span>
+                                </Label>
+                            ))}
+                        </RadioGroup>
                     </div>
                     <ul className="flex flex-col gap-2.5">
                         {scopes.map((s) => (

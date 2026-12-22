@@ -2,13 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { auth } from "#/packages/auth/auth";
 import { hasOwner } from "#/packages/auth/owner";
+import { announceSetupToken } from "#/packages/auth/setup-token";
 
 export const getSession = createServerFn({ method: "GET" }).handler(async () => {
     return auth.api.getSession({ headers: getRequestHeaders() });
 });
 
 export const needsOwnerSetup = createServerFn({ method: "GET" }).handler(async () => {
-    return !(await hasOwner());
+    const needsSetup = !(await hasOwner());
+    if (needsSetup) announceSetupToken();
+    return needsSetup;
 });
 
 export const signOut = createServerFn({ method: "POST" }).handler(async () => {
@@ -17,7 +20,6 @@ export const signOut = createServerFn({ method: "POST" }).handler(async () => {
     });
 });
 
-/** Public display info for an OAuth client (name and logo), for the consent screen. */
 export const getOAuthClientInfo = createServerFn({ method: "GET" })
     .validator((data: { clientId: string }) => data)
     .handler(async ({ data }) => {

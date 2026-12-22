@@ -37,6 +37,7 @@ export const Route = createFileRoute("/api/logos/$slug")({
                         headers: {
                             "Content-Type": upstream.headers.get("content-type") ?? "image/svg+xml",
                             "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+                            "X-Content-Type-Options": "nosniff",
                         },
                     });
                 } catch {

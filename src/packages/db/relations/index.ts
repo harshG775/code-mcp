@@ -4,6 +4,7 @@ import * as schema from "#/packages/db/schema";
 
 export const relations = defineRelations(schema, (r) => ({
     user: {
+        workspaces: r.many.workspace(),
         sessions: r.many.session(),
         accounts: r.many.account(),
         oauthClients: r.many.oauthClient(),
@@ -105,6 +106,27 @@ export const relations = defineRelations(schema, (r) => ({
         user: r.one.user({
             from: r.oauthConsent.userId,
             to: r.user.id,
+        }),
+    },
+
+    workspace: {
+        user: r.one.user({
+            from: r.workspace.userId,
+            to: r.user.id,
+            optional: false,
+        }),
+    },
+
+    activeWorkspace: {
+        user: r.one.user({
+            from: r.activeWorkspace.userId,
+            to: r.user.id,
+            optional: false,
+        }),
+        workspace: r.one.workspace({
+            from: r.activeWorkspace.workspaceId,
+            to: r.workspace.id,
+            optional: false,
         }),
     },
 }));

@@ -1,9 +1,5 @@
-import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-
-const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
-const boolean = (name: string) => integer(name, { mode: "boolean" });
-const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
+import { boolean, now, timestamp } from "./columns";
 
 export const user = sqliteTable("user", {
     id: text("id").primaryKey(),

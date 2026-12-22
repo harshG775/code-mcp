@@ -1,6 +1,16 @@
-export const KNOWN_CLIENTS: Record<string, { logo: string; description: string }> = {
-    claude: { logo: "/api/logos/claude", description: "Anthropic's AI assistant" },
-    "claude code": { logo: "/api/logos/claude-code", description: "Anthropic's CLI for agentic coding" },
+type KnownClient = { logo: string; description: string; clientIdPrefixes?: string[] };
+
+export const KNOWN_CLIENTS: Record<string, KnownClient> = {
+    claude: {
+        logo: "/api/logos/claude",
+        description: "Anthropic's AI assistant",
+        clientIdPrefixes: ["https://claude.ai/oauth/"],
+    },
+    "claude code": {
+        logo: "/api/logos/claude-code",
+        description: "Anthropic's CLI for agentic coding",
+        clientIdPrefixes: ["https://claude.ai/oauth/"],
+    },
     chatgpt: { logo: "/api/logos/chatgpt", description: "OpenAI's ChatGPT" },
     cursor: { logo: "/api/logos/cursor", description: "AI code editor" },
     windsurf: { logo: "/api/logos/windsurf", description: "AI code editor" },
@@ -10,8 +20,13 @@ export const KNOWN_CLIENTS: Record<string, { logo: string; description: string }
     warp: { logo: "/api/logos/warp", description: "Warp terminal" },
 };
 
-export function getKnownClient(name: string) {
-    return KNOWN_CLIENTS[name.trim().toLowerCase()];
+/**
+ * A client counts as known only when its name matches AND its client_id URL is one we recognise.
+ * The name alone is self-declared, so any app could call itself "Claude".
+ */
+export function getKnownClient(name: string, clientId: string) {
+    const known = KNOWN_CLIENTS[name.trim().toLowerCase()];
+    return known?.clientIdPrefixes?.some((prefix) => clientId.startsWith(prefix)) ? known : undefined;
 }
 
 export const SCOPE_LABELS: Record<string, string> = {

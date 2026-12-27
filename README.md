@@ -79,7 +79,7 @@ What the server creates, where `~` is your home folder (`C:\Users\<you>` on Wind
         tasks/                   a record of each running command
         tool-calls.jsonl         a record of every tool call, one line each
 
-<temp>/remote-harness-output/    command output too long for one reply (old files are cleared after a day)
+<temp>/remote-harness-output/    command output too long for one reply (files over a day old go when the next is saved)
 <temp>/remote-harness-<random>/  database migrations, removed once they have run
 ```
 

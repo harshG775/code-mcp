@@ -25,7 +25,7 @@ export function registerReadFile(server: McpServer) {
         "read_file",
         {
             title: "Read File",
-            description: `Read a text file with line numbers. Required before edit_file, or before write_file on an existing file. Use this instead of cat, head or tail in bash.
+            description: `Read a text file with line numbers. Required before edit_file. Before write_file on an existing file, the whole file must have been read. Use this instead of cat, head or tail in bash.
 Returns up to ${DEFAULT_LINE_LIMIT} lines or ${MAX_OUTPUT_CHARS} characters, then says which offset continues. Lines over ${MAX_LINE_CHARS} characters are cut. For a large file, find the place with grep first and pass offset and limit.
 Fails on folders (use list_dir), binary files, files over 10 MB and secrets such as .env.`,
             inputSchema: z.object({
@@ -44,25 +44,34 @@ Fails on folders (use list_dir), binary files, files over 10 MB and secrets such
             run(async () => {
                 const abs = await resolveReadable(file_path);
                 const { text } = await readText(abs);
-                await markRead(abs);
-                if (text === "") return "(file is empty)";
-
                 const lines = text.split(/\r?\n/);
+                // The empty piece after a final line break is not a line the model needs to see.
+                const total = lines.at(-1) === "" ? lines.length - 1 : lines.length;
+                if (text === "") {
+                    await markRead(abs, 1, 0, total);
+                    return "(file is empty)";
+                }
                 if (offset > lines.length) {
+                    await markRead(abs, offset, offset - 1, total);
                     return `(offset ${offset} is past the end of the file, ${lines.length} lines)`;
                 }
 
                 const shown: string[] = [];
                 let size = 0;
+                let firstCut: number | undefined;
                 for (const line of lines.slice(offset - 1, offset - 1 + limit)) {
-                    const clipped = line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}...` : line;
+                    const cut = line.length > MAX_LINE_CHARS;
+                    const clipped = cut ? `${line.slice(0, MAX_LINE_CHARS)}...` : line;
                     const numbered = `${String(offset + shown.length).padStart(6)}\t${clipped}`;
                     size += numbered.length + 1;
                     if (size > MAX_OUTPUT_CHARS) break;
+                    if (cut) firstCut ??= offset + shown.length;
                     shown.push(numbered);
                 }
 
                 const end = offset + shown.length - 1;
+                // A cut line has not been seen in full, so nothing from it on counts as read.
+                await markRead(abs, offset, firstCut === undefined ? end : firstCut - 1, total);
                 const body = shown.join("\n");
                 return end < lines.length
                     ? `${body}\n\n(showing lines ${offset}-${end} of ${lines.length}; pass offset ${end + 1} to continue)`

@@ -6,9 +6,10 @@ import { run } from "../../lib/result";
 import { takeSnapshot } from "../../lib/snapshots";
 import { encodeText, readText, writeAtomic } from "../../lib/text-file";
 import {
-    assertReadFresh,
+    assertReadWhole,
+    assertUsableName,
     assertWritable,
-    markRead,
+    markWritten,
     oneAtATime,
     relativeToWorkspace,
     resolveInWorkspace,
@@ -20,7 +21,7 @@ export function registerWriteFile(server: McpServer) {
         {
             title: "Write File",
             description: `Create a new file, or replace the whole content of an existing one. To change part of a file use edit_file, which is safer and shorter.
-Replacing requires read_file first, and fails if the file changed since. Missing parent folders are created. The result gives a snapshot id that restore_file can undo to.
+Replacing requires the whole file to have been read with read_file first, and fails if the file changed since. Missing parent folders are created. The result gives a snapshot id that restore_file can undo to.
 Fails on protected files: git internals, secrets, agent settings, shell start-up files and editor task files.`,
             inputSchema: z.object({
                 file_path: z.string().describe("Path of the file, relative to the workspace root"),
@@ -37,13 +38,14 @@ Fails on protected files: git internals, secrets, agent settings, shell start-up
                         () => true,
                         () => false,
                     );
-                    if (exists) await assertReadFresh(abs);
+                    if (exists) await assertReadWhole(abs);
+                    else await assertUsableName(abs);
                     const data = encodeText(content, exists ? (await readText(abs)).encoding : "utf-8");
 
                     const snapshot = await takeSnapshot(abs, "write");
                     await mkdir(path.dirname(abs), { recursive: true });
                     await writeAtomic(abs, data);
-                    await markRead(abs);
+                    await markWritten(abs);
                     return `${exists ? "Updated" : "Created"} ${await relativeToWorkspace(abs)} (snapshot ${snapshot})`;
                 }),
             ),

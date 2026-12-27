@@ -98,19 +98,36 @@ function receiveStdout(task: Task, text: string) {
     }
 }
 
+/** Security software refuses to start some command lines. The model must hear that, not work around it. */
+export function explainStartError(error: NodeJS.ErrnoException): Error {
+    if (error.code !== "EPERM" && error.code !== "EACCES") return error;
+    return new Error(
+        `The system refused to start this command (${error.code}). Security software such as Microsoft Defender may have blocked it. Do not reword it, split it or move it into a script file to get it through. Stop, tell the user what you were trying to run, and let them decide.`,
+        { cause: error },
+    );
+}
+
+function spawnShell(root: string, script: string): ChildProcess {
+    try {
+        return spawn(resolveBash(), ["-c", script], {
+            cwd: root,
+            env: process.env,
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: process.platform !== "win32",
+            windowsHide: true,
+        });
+    } catch (error) {
+        throw explainStartError(error as NodeJS.ErrnoException);
+    }
+}
+
 export function startTask(root: string, command: string): Task {
     const windows = process.platform === "win32";
     // Git Bash on Windows loses parent/child links between processes, so a plain process-tree kill misses
     // some children. The shell reports its own pid so we can kill its process group from inside MSYS.
     const script = windows ? `echo "${PID_MARKER}$$"\n${command}` : command;
 
-    const child = spawn(resolveBash(), ["-c", script], {
-        cwd: root,
-        env: process.env,
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: !windows,
-        windowsHide: true,
-    });
+    const child = spawnShell(root, script);
 
     const task: Task = {
         id: randomUUID().slice(0, 8),
@@ -155,7 +172,7 @@ export function startTask(root: string, command: string): Task {
             resolve();
         };
         child.once("error", (error) => {
-            collect(task, `\n${error.message}`);
+            collect(task, `\n${explainStartError(error).message}`);
             void finish(null);
         });
         child.once("close", (code) => void finish(code));

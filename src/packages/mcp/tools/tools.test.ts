@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { pruneSnapshots } from "../lib/snapshots";
+import { explainStartError } from "../lib/tasks";
+import { sweepTempFiles } from "../lib/text-file";
 import { createMcpServer } from "../server";
 
 const handler = createMcpHandler(createMcpServer);
@@ -118,6 +121,80 @@ describe("changing files", () => {
         expect(await call("list_dir", { path: "deep" })).toBe("from.txt (4 bytes)");
     });
 
+    it("replaces a file only after all of it was read", async () => {
+        put("part.txt", "1\n2\n3\n");
+        const overwrite = { file_path: "part.txt", content: "new\n" };
+        await call("read_file", { file_path: "part.txt", limit: 1 });
+        expect(await call("write_file", overwrite)).toContain("Only part of this file");
+        await call("read_file", { file_path: "part.txt", offset: 3 });
+        expect(await call("write_file", overwrite)).toContain("Only part of this file");
+        // An edit is fine after a partial read, and does not count as having seen the rest.
+        await call("edit_file", { file_path: "part.txt", old_string: "1", new_string: "one" });
+        expect(await call("write_file", overwrite)).toContain("Only part of this file");
+
+        await call("read_file", { file_path: "part.txt", limit: 2 });
+        await call("read_file", { file_path: "part.txt", offset: 3 });
+        expect(await call("write_file", overwrite)).toContain("Updated");
+
+        put("long.txt", `${"x".repeat(3000)}\n`);
+        await call("read_file", { file_path: "long.txt" });
+        expect(await call("write_file", { ...overwrite, file_path: "long.txt" })).toContain("Only part of this file");
+    });
+
+    it("keeps a file's history when it is moved", async () => {
+        put("history.txt", "v1");
+        await call("read_file", { file_path: "history.txt" });
+        await call("edit_file", { file_path: "history.txt", old_string: "v1", new_string: "v2" });
+        await call("move_file", { from: "history.txt", to: "moved/history.txt" });
+        await call("restore_file", { file_path: "moved/history.txt" });
+        expect(text("moved/history.txt")).toBe("v1");
+    });
+
+    it.skipIf(process.platform !== "win32")("treats spellings that differ by letter case as one file", async () => {
+        put("Case.txt", "abc");
+        await call("read_file", { file_path: "Case.txt" });
+        const reply = await call("edit_file", { file_path: "case.txt", old_string: "abc", new_string: "def" });
+        expect(reply).toContain("Edited");
+        expect(await call("restore_file", { file_path: "CASE.TXT" })).toContain("Restored");
+        expect(text("Case.txt")).toBe("abc");
+    });
+
+    it.skipIf(process.platform !== "win32")("refuses names Windows programs cannot handle", async () => {
+        put("fine.txt", "x");
+        for (const name of ["dot.", "space ", "folder./x.txt", "fine.txt:hidden"]) {
+            expect(await call("write_file", { file_path: name, content: "" })).toContain("Not a usable file name");
+        }
+        expect(await call("move_file", { from: "fine.txt", to: "dot." })).toContain("Not a usable file name");
+    });
+
+    it("writes through a temporary file kept out of the user's folders", async () => {
+        const temp = ".codemcp/.local/share/codemcp/tmp";
+        await call("write_file", { file_path: "clean/a.txt", content: "a" });
+        expect(readdirSync(file("clean"))).toEqual(["a.txt"]);
+        expect(readdirSync(file(temp))).toEqual([]);
+
+        put(`${temp}/left-by-a-crash.tmp`, "half");
+        await sweepTempFiles();
+        expect(readdirSync(file(temp))).toHaveLength(1);
+        await sweepTempFiles(0);
+        expect(readdirSync(file(temp))).toEqual([]);
+    });
+
+    it("limits how much the undo snapshots may take", async () => {
+        put("sized.txt", "x".repeat(100));
+        await call("read_file", { file_path: "sized.txt" });
+        for (const content of ["a", "b"]) await call("write_file", { file_path: "sized.txt", content });
+        const snapshots = () => readdirSync(file(".codemcp/.local/share/codemcp/snapshots"));
+        put(".codemcp/.local/share/codemcp/snapshots/1000-000.bin", "orphan");
+
+        await pruneSnapshots(3);
+        expect(snapshots().filter((name) => name.endsWith(".json"))).toHaveLength(3);
+        expect(snapshots()).not.toContain("1000-000.bin");
+        // Even a limit nothing fits in keeps the latest change undoable.
+        await pruneSnapshots(3, 0);
+        expect(snapshots().filter((name) => name.endsWith(".json"))).toHaveLength(1);
+    });
+
     it("blocks protected and secret files", async () => {
         put(".env", "SECRET=1");
         put("key.pem", "SECRET=1");
@@ -147,6 +224,23 @@ describe("reading and searching", () => {
         expect(await call("glob", { pattern: "**/*.{yml,js}" })).toBe(".github/ci.yml");
         expect(await call("grep", { pattern: "needle" })).toBe(".github/ci.yml");
         expect(await call("glob", { pattern: "*.js", path: "node_modules/dep" })).toBe("node_modules/dep/index.js");
+    });
+
+    it("searches nested repos and submodules", async () => {
+        for (const repo of ["untracked-repo", "submodule", "not-checked-out"]) {
+            put(`${repo}/inside.dat`, "buried");
+            git("init", repo);
+            git("-C", repo, "add", ".");
+            git("-C", repo, "commit", "-m", "x");
+        }
+        // Adding a repo records it the way a submodule is recorded.
+        git("add", "submodule", "not-checked-out");
+        rmSync(file("not-checked-out"), { recursive: true, force: true, maxRetries: 5 });
+        mkdirSync(file("not-checked-out"));
+
+        const found = (await call("grep", { pattern: "buried" })).split("\n").sort();
+        expect(found).toEqual(["submodule/inside.dat", "untracked-repo/inside.dat"]);
+        expect((await call("glob", { pattern: "**/*.dat" })).split("\n")).toHaveLength(2);
     });
 
     it("pages through glob and grep results", async () => {
@@ -224,6 +318,13 @@ describe("commands", () => {
         expect(records()).toEqual([]);
         expect(await call("kill_task", { task_id: id })).toContain("already finished");
     }, 30_000);
+
+    it("tells the model not to work around a blocked command", () => {
+        const blocked = Object.assign(new Error("spawn EPERM"), { code: "EPERM" });
+        expect(explainStartError(blocked).message).toContain("Do not reword it");
+        const missing = Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
+        expect(explainStartError(missing)).toBe(missing);
+    });
 
     it("stops a command", async () => {
         const id = taskId(await call("bash", { command: "sleep 60", run_in_background: true }));

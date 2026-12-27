@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { runGit } from "./git";
@@ -24,14 +25,44 @@ export function matchesGlob(rel: string, pattern: string): boolean {
     return path.posix.matchesGlob(showDots(rel), showDots(pattern.replace(/^\.\//, "")));
 }
 
-/** Files under `cwd`, matching `pattern` if given. Inside a git repo, files ignored by .gitignore are left out. */
-export async function listFiles(cwd: string, pattern?: string): Promise<string[]> {
-    const tracked = await runGit(cwd, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).then(
+function gitList(cwd: string, args: string[]): Promise<string[]> {
+    return runGit(cwd, ["ls-files", "-z", ...args]).then(
         (out) => out.split("\0").filter(Boolean),
         () => [],
     );
-    const files = tracked.length > 0 ? tracked : await walk(cwd);
-    return files
+}
+
+/** What git lists under `cwd`, with nested repos and submodules opened up, as git only names their folder. */
+async function gitFiles(cwd: string): Promise<string[]> {
+    const [files, staged] = await Promise.all([
+        gitList(cwd, ["--cached", "--others", "--exclude-standard"]),
+        gitList(cwd, ["--stage"]),
+    ]);
+    // A submodule is listed as its folder, with mode 160000. An untracked nested repo ends in "/".
+    const submodules = new Set(
+        staged.filter((entry) => entry.startsWith("160000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1)),
+    );
+    const nested = await Promise.all(
+        files.map(async (rel) => {
+            const isRepo = rel.endsWith("/") || submodules.has(rel);
+            if (!isRepo) return [rel];
+            const folder = rel.replace(/\/$/, "");
+            // Without its own .git, e.g. a submodule that was never checked out, git would list this repo again.
+            if (!existsSync(path.join(cwd, folder, ".git"))) return [];
+            return (await allFiles(path.join(cwd, folder))).map((file) => `${folder}/${file}`);
+        }),
+    );
+    return nested.flat();
+}
+
+async function allFiles(cwd: string): Promise<string[]> {
+    const listed = await gitFiles(cwd);
+    return listed.length > 0 ? listed : walk(cwd);
+}
+
+/** Files under `cwd`, matching `pattern` if given. Inside a git repo, files ignored by .gitignore are left out. */
+export async function listFiles(cwd: string, pattern?: string): Promise<string[]> {
+    return (await allFiles(cwd))
         .filter((rel) => !rel.split("/").some((part) => SKIPPED_DIRS.has(part)))
         .filter((rel) => pattern === undefined || matchesGlob(rel, pattern))
         .map((rel) => path.resolve(cwd, rel));

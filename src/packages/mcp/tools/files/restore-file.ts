@@ -13,7 +13,8 @@ export function registerRestoreFile(server: McpServer) {
         {
             title: "Restore File",
             description: `Undo a change made by write_file, edit_file or delete_file, by putting a file back as it was before that change. Files changed through bash have no snapshots; use git for those.
-Pass the snapshot id from the change you want to undo, or leave it out for the latest change to the file. Undoing the creation of a file deletes it. The current content is kept as a new snapshot first, so a restore can be undone too. The result lists the file's other snapshots.`,
+Pass the snapshot id from the change you want to undo, or leave it out for the latest change to the file. Undoing the creation of a file deletes it. The current content is kept as a new snapshot first, so a restore can be undone too. The result lists the file's other snapshots.
+History follows a file moved with move_file. The newest 200 changes are kept, up to 500 MB in total.`,
             inputSchema: z.object({
                 file_path: z.string().describe("Path of the file, relative to the workspace root"),
                 snapshot: z.string().optional().describe("Snapshot id (default: the latest for this file)"),

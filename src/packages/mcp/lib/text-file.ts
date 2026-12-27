@@ -1,7 +1,8 @@
 import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
-import { access, constants, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { access, constants, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { TEMP_DIR } from "#/packages/data-dir";
 import { realpathOfExisting } from "./workspace";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -57,17 +58,10 @@ async function renameWithRetry(from: string, to: string) {
     }
 }
 
-/** Writes to a temporary file next to the target, then swaps it in, so a crash never leaves half a file. */
-export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666) {
-    // Swapping would replace a symlink itself, so write where it points.
-    const target = await realpathOfExisting(abs);
-    const existing = await stat(target).catch(() => null);
-    // The swap would succeed even on a read-only file, so check that first.
-    if (existing) await access(target, constants.W_OK);
-
-    const temp = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID().slice(0, 8)}.tmp`);
+/** Writes `data` to the new file `temp`, then swaps it into `target`. Removes `temp` if that fails. */
+async function writeThenSwap(temp: string, target: string, data: Buffer, mode: number) {
     try {
-        const file = await open(temp, "wx", existing?.mode ?? newFileMode);
+        const file = await open(temp, "wx", mode);
         try {
             await file.writeFile(data);
             await file.sync();
@@ -78,5 +72,38 @@ export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666
     } catch (error) {
         await rm(temp, { force: true });
         throw error;
+    }
+}
+
+/**
+ * Writes to a temporary file, then swaps it in, so a crash never leaves half a file. The temporary file lives
+ * in `.codemcp/`, so a crash leaves nothing among the user's files either.
+ */
+export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666) {
+    // Swapping would replace a symlink itself, so write where it points.
+    const target = await realpathOfExisting(abs);
+    const existing = await stat(target).catch(() => null);
+    // The swap would succeed even on a read-only file, so check that first.
+    if (existing) await access(target, constants.W_OK);
+
+    const mode = existing?.mode ?? newFileMode;
+    const name = `${path.basename(target)}.${randomUUID().slice(0, 8)}.tmp`;
+    await mkdir(TEMP_DIR, { recursive: true });
+    try {
+        await writeThenSwap(path.join(TEMP_DIR, name), target, data, mode);
+    } catch (error) {
+        // A file cannot be moved across drives, so for a target on another one the temporary file goes beside it.
+        if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+        await writeThenSwap(path.join(path.dirname(target), `.${name}`), target, data, mode);
+    }
+}
+
+/** Removes temporary files an earlier server left behind. Recent ones may belong to a server still writing. */
+export async function sweepTempFiles(olderThanMs = 60_000) {
+    for (const name of await readdir(TEMP_DIR).catch(() => [])) {
+        if (!name.endsWith(".tmp")) continue;
+        const file = path.join(TEMP_DIR, name);
+        const info = await stat(file).catch(() => null);
+        if (info && Date.now() - info.mtimeMs >= olderThanMs) await rm(file, { force: true });
     }
 }

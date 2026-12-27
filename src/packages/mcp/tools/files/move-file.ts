@@ -3,11 +3,11 @@ import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { run } from "../../lib/result";
+import { moveSnapshots } from "../../lib/snapshots";
 import {
-    assertReadFresh,
+    assertUsableName,
     assertWritable,
-    forgetRead,
-    markRead,
+    moveRead,
     oneAtATime,
     relativeToWorkspace,
     resolveInWorkspace,
@@ -32,6 +32,7 @@ Does not update imports or other references; find them with grep. Fails on folde
                     const [source, target] = [await resolveInWorkspace(from), await resolveInWorkspace(to)];
                     await assertWritable(source);
                     await assertWritable(target);
+                    await assertUsableName(target);
                     if (source === target) throw new Error("from and to are the same path.");
                     const info = await lstat(source, { bigint: true });
                     if (!info.isFile()) throw new Error("Not a regular file.");
@@ -41,15 +42,12 @@ Does not update imports or other references; find them with grep. Fails on folde
                         throw new Error(`${await relativeToWorkspace(target)} already exists.`);
                     }
 
-                    const wasRead = await assertReadFresh(source).then(
-                        () => true,
-                        () => false,
-                    );
                     await mkdir(path.dirname(target), { recursive: true });
                     await rename(source, target);
-                    forgetRead(source);
-                    if (wasRead) await markRead(target);
-                    return `Moved ${await relativeToWorkspace(source)} to ${await relativeToWorkspace(target)}`;
+                    moveRead(source, target);
+                    const [before, after] = [await relativeToWorkspace(source), await relativeToWorkspace(target)];
+                    await moveSnapshots(before, after);
+                    return `Moved ${before} to ${after}`;
                 }),
             ),
     );

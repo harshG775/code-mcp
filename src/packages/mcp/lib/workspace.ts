@@ -78,23 +78,78 @@ export async function searchableFiles(files: string[]): Promise<{ abs: string; r
     return checked.flat();
 }
 
-const reads = new Map<string, number>();
+type Seen = {
+    mtimeMs: number;
+    /** Lines shown so far without a gap, counting from line 1. */
+    seenTo: number;
+    /** The model knows the whole content, so replacing the file loses nothing it has not seen. */
+    whole: boolean;
+};
+const reads = new Map<string, Seen>();
 
-export async function markRead(abs: string) {
-    reads.set(abs, (await stat(abs)).mtimeMs);
+/** One key for every spelling of a path, as Windows and macOS do not tell upper and lower case apart. */
+export const samePathKey = (file: string) =>
+    process.platform === "win32" || process.platform === "darwin" ? file.toLowerCase() : file;
+
+/**
+ * Windows accepts these but most programs cannot open or delete the result: names ending in a dot or space,
+ * and "name:stream", which hides the content inside another file.
+ */
+export async function assertUsableName(abs: string) {
+    if (process.platform !== "win32") return;
+    const parts = (await relativeToWorkspace(abs)).split("/");
+    const bad = parts.find((part) => part !== "." && (/[. ]$/.test(part) || part.includes(":")));
+    if (bad) throw new Error(`Not a usable file name on Windows: ${bad}`);
+}
+
+/** Records that lines `from` to `to`, of a file with `total` lines, were shown. */
+export async function markRead(abs: string, from: number, to: number, total: number) {
+    const { mtimeMs } = await stat(abs);
+    const previous = reads.get(samePathKey(abs));
+    const same = previous?.mtimeMs === mtimeMs ? previous : undefined;
+    let seenTo = same?.seenTo ?? 0;
+    if (from <= seenTo + 1) seenTo = Math.max(seenTo, to);
+    reads.set(samePathKey(abs), { mtimeMs, seenTo, whole: same?.whole === true || seenTo >= total });
+}
+
+/** After the model replaced the whole file. */
+export async function markWritten(abs: string) {
+    reads.set(samePathKey(abs), { mtimeMs: (await stat(abs)).mtimeMs, seenTo: 0, whole: true });
+}
+
+/** After the model changed part of the file. Lines may have moved, so a partial read starts over. */
+export async function markEdited(abs: string) {
+    const whole = reads.get(samePathKey(abs))?.whole === true;
+    reads.set(samePathKey(abs), { mtimeMs: (await stat(abs)).mtimeMs, seenTo: 0, whole });
+}
+
+export function moveRead(from: string, to: string) {
+    const seen = reads.get(samePathKey(from));
+    reads.delete(samePathKey(from));
+    reads.delete(samePathKey(to));
+    if (seen) reads.set(samePathKey(to), seen);
 }
 
 export function forgetRead(abs: string) {
-    reads.delete(abs);
+    reads.delete(samePathKey(abs));
 }
 
-export async function assertReadFresh(abs: string) {
-    const seen = reads.get(abs);
+export async function assertReadFresh(abs: string): Promise<Seen> {
+    const seen = reads.get(samePathKey(abs));
     if (seen === undefined) {
         throw new Error("File has not been read yet. Read it with read_file before modifying it.");
     }
-    if ((await stat(abs)).mtimeMs !== seen) {
+    if ((await stat(abs)).mtimeMs !== seen.mtimeMs) {
         throw new Error("File was modified since it was last read. Read it again before modifying it.");
+    }
+    return seen;
+}
+
+export async function assertReadWhole(abs: string) {
+    if (!(await assertReadFresh(abs)).whole) {
+        throw new Error(
+            "Only part of this file has been read, so replacing it would drop content you have not seen. Read the rest with read_file, in order from line 1, or change it with edit_file. A file with lines too long to show can only be changed with edit_file.",
+        );
     }
 }
 

@@ -6,7 +6,7 @@ import { encodeText, readText, writeAtomic } from "../../lib/text-file";
 import {
     assertReadFresh,
     assertWritable,
-    markRead,
+    markEdited,
     oneAtATime,
     relativeToWorkspace,
     resolveInWorkspace,
@@ -56,7 +56,7 @@ Requires read_file first, and fails if the file changed since. old_string must m
                     const data = encodeText(parts.join(fit(new_string)), encoding);
                     const snapshot = await takeSnapshot(abs, "edit");
                     await writeAtomic(abs, data);
-                    await markRead(abs);
+                    await markEdited(abs);
                     return `Edited ${await relativeToWorkspace(abs)} (${count} replacement${count === 1 ? "" : "s"}, snapshot ${snapshot})`;
                 }),
             ),

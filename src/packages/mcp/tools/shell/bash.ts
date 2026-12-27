@@ -1,5 +1,6 @@
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { noteCall } from "../../lib/call-log";
 import { requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { elapsedSeconds, lastLine, presentAll, startTask, type Task, waitForTask } from "../../lib/tasks";
@@ -64,6 +65,7 @@ Output over 30,000 characters is returned as its start and end, and saved in ful
                 if (!task.done) {
                     return `${body}\n\nStill running after ${timeout}ms, now in the background as task ${task.id}. Use bash_output to read the rest, or kill_task to stop it.`;
                 }
+                noteCall({ exitCode: task.exitCode });
                 if (task.killed) return `${body}\n\nThe command was stopped.`;
                 const result = task.exitCode === 0 ? body : `${body}\n\nExit code: ${task.exitCode}`;
                 return task.leftovers

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { isMainThread } from "node:worker_threads";
+import { noteCall } from "./call-log";
 import { localTerminal, type Terminal } from "./terminal";
 import { remoteTerminal } from "./terminal-channel";
 import {
@@ -78,24 +79,28 @@ type Request = { signal?: AbortSignal } & ({ command: string } | { edit: string 
 export async function requirePermission(request: Request): Promise<void> {
     const config = readUserConfig();
     if (!isTrusted(config, workspaceRoot())) {
+        noteCall({ permission: "blocked" });
         throw new Error(
             `Refused: the user has not trusted this folder, so it is read-only. They can add it to trustedFolders in ${userConfigFile()}. ${NO_WORKAROUND}`,
         );
     }
     const mode = await currentMode(config);
     if (mode === "plan") {
+        noteCall({ permission: "blocked" });
         throw new Error(`Refused: plan mode is read-only. ${NO_WORKAROUND}`);
     }
-    if (mode === "bypassPermissions") return;
+    if (mode === "bypassPermissions") return noteCall({ permission: "mode" });
 
     const { allow } = permissionsFor(config, workspaceRoot());
     const isCommand = "command" in request;
-    if (isCommand ? isAllowed(request.command, allow) : mode === "acceptEdits") return;
+    if (isCommand && isAllowed(request.command, allow)) return noteCall({ permission: "rule" });
+    if (!isCommand && mode === "acceptEdits") return noteCall({ permission: "mode" });
 
     const question = isCommand
         ? `The AI wants to run:\n${visible(request.command)}`
         : `The AI wants to change files:\n${visible(request.edit)}`;
     const answer = await ask(question, { signal: request.signal, timeoutMs: APPROVAL_TIMEOUT_MS });
+    noteCall({ permission: ({ yes: "approved", no: "denied", unavailable: "unanswered" } as const)[answer] });
     if (answer === "yes") return;
     throw new Error(
         answer === "no"

@@ -21,6 +21,7 @@ function projectDir() {
 
 export const snapshotDir = () => path.join(projectDir(), "snapshots");
 export const tasksDir = () => path.join(projectDir(), "tasks");
+export const toolCallsFile = () => path.join(projectDir(), "tool-calls.jsonl");
 /** Files being written, before they are swapped into place. */
 export const tempDir = () => path.join(dataDir(), "tmp");
 export const dbUrl = () => `file:${path.join(dataDir(), `${APP_NAME}.db`).replaceAll("\\", "/")}`;

@@ -47,6 +47,20 @@ The AI works in one folder, the workspace. Name it when starting the built serve
 pnpm start C:/path/to/project --mode plan
 ```
 
+## Command line
+
+After `pnpm build`, run `cli.ts` in this project by its path, from any folder. Nothing is installed.
+
+```bash
+/path/to/remote-harness/cli.ts                  # work in the current folder
+/path/to/remote-harness/cli.ts ./project        # work in that folder
+/path/to/remote-harness/cli.ts ./project --mode plan
+/path/to/remote-harness/cli.ts purge            # see below
+/path/to/remote-harness/cli.ts --help
+```
+
+That form works in Git Bash, macOS and Linux. In PowerShell or cmd, put `node` in front. It runs what `pnpm build` last made, so build again after changing the code.
+
 ## Files and folders
 
 What the server creates, where `~` is your home folder (`C:\Users\<you>` on Windows) and `<temp>` is the system's temporary folder (`%TEMP%` on Windows):
@@ -63,6 +77,7 @@ What the server creates, where `~` is your home folder (`C:\Users\<you>` on Wind
     projects/<folder>-<hash>/    one for each workspace
         snapshots/               undo copies for restore_file (up to 200, or 500 MB)
         tasks/                   a record of each running command
+        tool-calls.jsonl         a record of every tool call, one line each
 
 <temp>/remote-harness-output/    command output too long for one reply (old files are cleared after a day)
 <temp>/remote-harness-<random>/  database migrations, removed once they have run
@@ -71,6 +86,18 @@ What the server creates, where `~` is your home folder (`C:\Users\<you>` on Wind
 - `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, if set, replace `~/.config` and `~/.local/share`.
 - The server keeps nothing of its own in the workspace. Files appear there when the AI writes or moves one, or a command makes one.
 - If the workspace is on another drive than your home folder, a file being written has a short-lived `.<name>.<id>.tmp` beside it.
+
+Each line of `tool-calls.jsonl` has the time, tool, arguments, how permission was settled, whether it worked, and how long it took. It is written when the call ends. File contents and command output are left out, but commands are kept as typed, secrets in them included. Nothing deletes old lines.
+
+To free space, delete old undo copies and tool call records, in every workspace:
+
+```bash
+cli.ts purge          # show what is kept, deleting nothing
+cli.ts purge 30       # delete what is older than 30 days
+cli.ts purge '*'      # delete all of it
+```
+
+Keep the quotes around `*`. Settings, the database and records of running commands stay. Deleted undo copies cannot be restored. `cli.ts` stands for its full path; `pnpm start purge` does the same. A workspace folder called `purge` is started as `./purge`.
 
 ## Permissions
 

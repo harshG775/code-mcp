@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { toolCallsFile } from "../../data-dir";
 import { createMcpServer } from "../server";
 import { isAllowed, setAsker } from "./permissions";
 import { type Answer, localTerminal, nextMode, setStartMode } from "./terminal";
@@ -169,6 +170,30 @@ describe("permissions", () => {
         settings("bypassPermissions", { projects: { "some/folder": project({ defaultMode: "plan" }) } });
         expect(await call("bash", changes.bash)).toContain("full path");
         expect(existsSync("ran.txt")).toBe(false);
+    });
+
+    it("records each call and how permission was settled, without file contents", async () => {
+        rmSync(toolCallsFile(), { force: true });
+        settings("manual", { allow: ["Bash(echo *)"] });
+        answer = "no";
+        await call("write_file", { file_path: "new.txt", content: "private text" });
+        await call("bash", { command: "echo recorded" });
+        answer = "yes";
+        await call("bash", { command: "echo x && exit 3" });
+        await call("read_file", { file_path: "missing.txt" });
+        settings("plan");
+        await call("bash", changes.bash);
+
+        const lines = readFileSync(toolCallsFile(), "utf8").trim().split("\n");
+        const calls = lines.map((line) => JSON.parse(line));
+        expect(calls.map(({ tool, status, permission, exitCode }) => [tool, status, permission, exitCode])).toEqual([
+            ["write_file", "refused", "denied", undefined],
+            ["bash", "ok", "rule", 0],
+            ["bash", "failed", "approved", 3],
+            ["read_file", "failed", undefined, undefined],
+            ["bash", "refused", "blocked", undefined],
+        ]);
+        expect(calls[0].args).toEqual({ file_path: "new.txt", content: "(12 characters)" });
     });
 
     it("matches a rule to one command only", () => {

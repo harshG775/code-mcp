@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { recordCall } from "../lib/call-log";
 import { registerDeleteFile } from "./files/delete-file";
 import { registerEditFile } from "./files/edit-file";
 import { registerListDir } from "./files/list-dir";
@@ -37,6 +38,20 @@ const tools = [
     registerKillTask,
 ];
 
+type Handler = (...args: unknown[]) => Promise<{ content: { type: string; text?: string }[]; isError?: boolean }>;
+
+/** Every tool registered through this has its calls recorded. */
+function recorded(server: McpServer): McpServer {
+    const register = server.registerTool.bind(server) as (name: string, config: object, handler: Handler) => unknown;
+    const registerTool = (name: string, config: object, handler: Handler) =>
+        register(name, config, (...args) =>
+            // With arguments the handler gets (args, context), and without them only the context.
+            recordCall(name, args.length > 1 ? args[0] : {}, () => handler(...args)),
+        );
+    return { registerTool } as unknown as McpServer;
+}
+
 export function registerTools(server: McpServer) {
-    for (const register of tools) register(server);
+    const target = recorded(server);
+    for (const register of tools) register(target);
 }

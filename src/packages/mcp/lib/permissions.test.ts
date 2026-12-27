@@ -5,7 +5,8 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { createMcpServer } from "../server";
 import { isAllowed, setAsker } from "./permissions";
-import type { Answer } from "./terminal";
+import { type Answer, localTerminal, nextMode, setStartMode } from "./terminal";
+import { remoteTerminal, serveTerminal } from "./terminal-channel";
 import { readUserConfig } from "./user-config";
 
 const handler = createMcpHandler(createMcpServer);
@@ -156,6 +157,66 @@ describe("permissions", () => {
         const file_path = "config-home/codemcp/codemcp.json";
         await call("read_file", { file_path });
         expect(await call("write_file", { file_path, content: "{}" })).toContain("permission settings");
+    });
+
+    it("goes round the modes with the m key, never into bypassPermissions", () => {
+        expect(["manual", "acceptEdits", "plan", "bypassPermissions"].map((mode) => nextMode(mode as never))).toEqual([
+            "acceptEdits",
+            "plan",
+            "manual",
+            "manual",
+        ]);
+    });
+
+    it("lets another thread ask and read the mode", async () => {
+        const asked: string[] = [];
+        const channel = serveTerminal({
+            mode: async () => "plan",
+            ask: async (question, options) => {
+                asked.push(question);
+                if (question === "quick") return "yes";
+                await new Promise((resolve) => options?.signal?.addEventListener("abort", resolve));
+                return "no";
+            },
+        });
+        expect(await remoteTerminal.mode()).toBe("plan");
+        expect(await remoteTerminal.ask("quick")).toBe("yes");
+        const client = new AbortController();
+        const slow = remoteTerminal.ask("slow", { signal: client.signal });
+        setTimeout(() => client.abort(), 50);
+        expect(await slow).toBe("no");
+        expect(asked).toEqual(["quick", "slow"]);
+        channel.close();
+    });
+
+    it("drops open questions when serving starts again, as on a Vite restart", async () => {
+        let dropped: (() => void) | undefined;
+        const aborted = new Promise<void>((resolve) => (dropped = resolve));
+        const ask = async (_: string, options?: { signal?: AbortSignal }) => {
+            await new Promise((resolve) => options?.signal?.addEventListener("abort", resolve));
+            dropped?.();
+            return "no" as const;
+        };
+        const client = new AbortController();
+        serveTerminal({ ask, mode: async () => "plan" });
+        const pending = remoteTerminal.ask("open", { signal: client.signal });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        const next = serveTerminal({ ask: async () => "yes", mode: async () => "manual" });
+        await aborted;
+        expect(await remoteTerminal.ask("new")).toBe("yes");
+        client.abort();
+        void pending;
+        next.close();
+    });
+
+    // Last but one: the mode given at start stays for the rest of the file.
+    it("lets the mode given at start override the settings", async () => {
+        settings("bypassPermissions");
+        setStartMode("plan");
+        setStartMode("acceptEdits");
+        expect(await localTerminal.mode()).toBe("plan");
+        expect(await call("bash", changes.bash)).toContain("plan mode");
     });
 
     it("allows nothing when the settings cannot be read", async () => {

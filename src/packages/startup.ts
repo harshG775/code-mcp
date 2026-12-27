@@ -1,10 +1,12 @@
 // First, because the imports below create files in the current folder.
-import "#/packages/workspace-folder";
+import "#/packages/start-arguments";
+import { isMainThread } from "node:worker_threads";
 import { definePlugin } from "nitro";
 import { authSecret } from "#/packages/auth/secret";
 import "#/packages/db";
 import { confirmTrust } from "#/packages/mcp/lib/permissions";
 import { describeLeftovers } from "#/packages/mcp/lib/task-records";
+import { KEY_HINT, openTerminal } from "#/packages/mcp/lib/terminal";
 import { sweepTempFiles } from "#/packages/mcp/lib/text-file";
 
 // The built server would listen on every network interface, and /mcp has no login: keep it to this computer. The Host
@@ -15,6 +17,11 @@ process.env.HOST ??= "127.0.0.1";
 export default definePlugin(() => {
     authSecret();
     process.stdout.write(`Workspace: ${process.cwd()}\n`);
+    // Under vp dev the main thread has the keyboard: see mcp/dev-terminal.ts.
+    if (isMainThread) {
+        openTerminal();
+        process.stdout.write(`${KEY_HINT}\n`);
+    }
     void confirmTrust().catch((error: Error) => process.stdout.write(`\n${error.message}\n`));
     void sweepTempFiles().catch(() => undefined);
     void describeLeftovers()

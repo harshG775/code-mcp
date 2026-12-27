@@ -44,7 +44,7 @@ pnpm build
 The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project.
 
 ```bash
-pnpm start C:/path/to/project
+pnpm start C:/path/to/project --mode plan
 ```
 
 ## Permissions
@@ -71,7 +71,9 @@ Your settings are in `~/.config/codemcp/codemcp.json`, created on first run:
 - Reading and searching inside the workspace never ask. The file tools cannot leave it.
 - A folder that is not trusted is read-only. The server asks about it when it starts.
 - `allow` lists commands that run without asking: exact, or ending in ` *` for any arguments. A command that chains or redirects (`;`, `&&`, `|`, `>`, `$(...)`) only matches a rule that spells it out.
-- You answer questions in the server's terminal. `pnpm dev` cannot read your answer, so anything that would ask is refused there.
+- You answer questions in the server's terminal, under both `pnpm start` and `pnpm dev`.
+- `--mode <mode>` picks the mode for one run, and `m` + Enter goes round `manual`, `acceptEdits` and `plan` while the server runs. Both override `defaultMode` until the server stops.
+- Under `pnpm dev` the workspace is this server's own code, so a change the AI makes there reloads at once, permission checks included.
 - This is approval, not a sandbox: a command that runs has your full access, including to these settings.
 
 ## Styling

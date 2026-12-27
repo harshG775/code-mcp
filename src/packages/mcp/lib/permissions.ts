@@ -1,7 +1,9 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { type Asker, askInTerminal } from "./terminal";
-import { addTrustedFolder, readUserConfig, type UserConfig, userConfigFile } from "./user-config";
+import { isMainThread } from "node:worker_threads";
+import { localTerminal, type Terminal } from "./terminal";
+import { remoteTerminal } from "./terminal-channel";
+import { addTrustedFolder, type Mode, readUserConfig, type UserConfig, userConfigFile } from "./user-config";
 import { isInside, workspaceRoot } from "./workspace";
 
 const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -9,11 +11,15 @@ const MAX_PREVIEW_LINES = 40;
 const NO_WORKAROUND =
     "Do not retry, or try to get the same result another way; tell the user what you wanted to do and why.";
 
-let ask: Asker = askInTerminal;
+const terminal = isMainThread ? localTerminal : remoteTerminal;
+let ask: Terminal["ask"] = terminal.ask;
 /** For tests. */
-export function setAsker(asker: Asker) {
+export function setAsker(asker: Terminal["ask"]) {
     ask = asker;
 }
+
+const currentMode = async (config: UserConfig): Promise<Mode> =>
+    (await terminal.mode()) ?? config.permissions.defaultMode;
 
 const realPath = (folder: string) => {
     try {
@@ -56,7 +62,7 @@ export function preview(text: string): string {
     return more > 0 ? `${lines.slice(0, MAX_PREVIEW_LINES).join("\n")}\n(${more} more lines not shown)` : text;
 }
 
-export function describePermissions(): string {
+export async function describePermissions(): Promise<string> {
     const config = readUserConfig();
     if (!isTrusted(config, workspaceRoot())) return "read-only, because the user has not trusted this folder";
     return {
@@ -64,7 +70,7 @@ export function describePermissions(): string {
         acceptEdits: "acceptEdits: file changes run, and the user is asked before each command",
         plan: "plan: read-only. Explore, then propose a plan",
         bypassPermissions: "bypassPermissions: nothing is asked",
-    }[config.permissions.defaultMode];
+    }[await currentMode(config)];
 }
 
 type Request = { signal?: AbortSignal } & ({ command: string } | { edit: string });
@@ -72,19 +78,20 @@ type Request = { signal?: AbortSignal } & ({ command: string } | { edit: string 
 /** Call before anything that changes files or runs a command. Throws unless the settings or the user allow it. */
 export async function requirePermission(request: Request): Promise<void> {
     const config = readUserConfig();
-    const { defaultMode, allow } = config.permissions;
+    const { allow } = config.permissions;
     if (!isTrusted(config, workspaceRoot())) {
         throw new Error(
             `Refused: the user has not trusted this folder, so it is read-only. They can add it to trustedFolders in ${userConfigFile()}. ${NO_WORKAROUND}`,
         );
     }
-    if (defaultMode === "plan") {
+    const mode = await currentMode(config);
+    if (mode === "plan") {
         throw new Error(`Refused: plan mode is read-only. ${NO_WORKAROUND}`);
     }
-    if (defaultMode === "bypassPermissions") return;
+    if (mode === "bypassPermissions") return;
 
     const isCommand = "command" in request;
-    if (isCommand ? isAllowed(request.command, allow) : defaultMode === "acceptEdits") return;
+    if (isCommand ? isAllowed(request.command, allow) : mode === "acceptEdits") return;
 
     const question = isCommand
         ? `The AI wants to run:\n${visible(request.command)}`
@@ -94,7 +101,7 @@ export async function requirePermission(request: Request): Promise<void> {
     throw new Error(
         answer === "no"
             ? `The user did not approve this, so nothing was done. ${NO_WORKAROUND}`
-            : `Nothing was done: this needs the user's approval, and the server cannot read an answer from its terminal (it cannot under vp dev). The user can run the built server, or change the settings in ${userConfigFile()}. ${NO_WORKAROUND}`,
+            : `Nothing was done: this needs the user's approval, and the server cannot read an answer from its terminal. The user can start it in a terminal, or change the settings in ${userConfigFile()}. ${NO_WORKAROUND}`,
     );
 }
 
@@ -115,5 +122,5 @@ export async function confirmTrust(): Promise<void> {
         }
         addTrustedFolder(folder);
     }
-    process.stdout.write(`Permission mode: ${config.permissions.defaultMode} (${userConfigFile()})\n`);
+    process.stdout.write(`Permission mode: ${await currentMode(config)} (settings: ${userConfigFile()})\n`);
 }

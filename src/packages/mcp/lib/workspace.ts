@@ -5,7 +5,7 @@ import { userConfigDir } from "./user-config";
 
 /**
  * The folder every file tool is confined to, next to its `.codemcp/`: the one given to the server (see
- * `workspace-folder.ts`), or else the one it was started in.
+ * `start-arguments.ts`), or else the one it was started in.
  */
 export const workspaceRoot = () => process.cwd();
 

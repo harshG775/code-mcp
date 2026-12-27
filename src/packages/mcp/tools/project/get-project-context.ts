@@ -54,14 +54,15 @@ export function registerGetProjectContext(server: McpServer) {
         () =>
             run(async () => {
                 const root = workspaceRoot();
-                const [git, files, guides] = await Promise.all([
+                const [permissions, git, files, guides] = await Promise.all([
+                    describePermissions(),
                     describeGit(root),
                     listFolder(root, MAX_ENTRIES),
                     readGuides(root),
                 ]);
                 const todos = renderTodos();
                 return [
-                    `Workspace: ${root}\nPlatform: ${process.platform}\nPermissions: ${describePermissions()}`,
+                    `Workspace: ${root}\nPlatform: ${process.platform}\nPermissions: ${permissions}`,
                     `## Git\n${git}`,
                     `## Top-level files\n${files}`,
                     ...(todos ? [`## Todos\n${todos}`] : []),

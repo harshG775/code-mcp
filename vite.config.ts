@@ -7,6 +7,7 @@ import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
+import { permissionTerminal } from "./src/packages/mcp/dev-terminal";
 
 const config = defineConfig({
     fmt: {
@@ -27,6 +28,8 @@ const config = defineConfig({
             ? []
             : [
                   devtools(),
+                  // Before nitro, so that it is listening when the server code first asks.
+                  permissionTerminal(),
                   nitro({ plugins: ["./src/packages/startup.ts"], rollupConfig: { external: [/^@sentry\//] } }),
                   tailwindcss(),
                   tanstackStart(),

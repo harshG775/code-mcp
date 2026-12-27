@@ -8,6 +8,7 @@ export const userConfigDir = () => path.join(process.env.XDG_CONFIG_HOME || path
 export const userConfigFile = () => path.join(userConfigDir(), "codemcp.json");
 
 export const MODES = ["manual", "acceptEdits", "plan", "bypassPermissions"] as const;
+export type Mode = (typeof MODES)[number];
 
 const configSchema = z.strictObject({
     permissions: z

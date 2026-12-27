@@ -1,8 +1,12 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { isProtectedPath, isSecretPath } from "./protected-paths";
+import { userConfigDir } from "./user-config";
 
-/** The folder every file tool is confined to: the one the server was started in, next to its `.codemcp/`. */
+/**
+ * The folder every file tool is confined to, next to its `.codemcp/`: the one given to the server (see
+ * `workspace-folder.ts`), or else the one it was started in.
+ */
 export const workspaceRoot = () => process.cwd();
 
 export function isInside(root: string, target: string): boolean {
@@ -54,6 +58,10 @@ export async function isSecret(abs: string): Promise<boolean> {
 }
 
 export async function assertWritable(abs: string) {
+    // A workspace such as the home folder contains the settings that say what the AI may do.
+    if (isInside(await realpathOfExisting(userConfigDir()), await realpathOfExisting(abs))) {
+        throw new Error("Modifying the permission settings is blocked: only the user can change them.");
+    }
     if ((await bothNames(abs)).some(isProtectedPath)) {
         throw new Error(
             `Modifying ${await relativeToWorkspace(abs)} is blocked: git internals, secrets, server data, agent settings, shell start-up files and editor task files can only be changed by the user.`,

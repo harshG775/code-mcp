@@ -2,6 +2,7 @@ import { lstat, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { moveSnapshots } from "../../lib/snapshots";
 import {
@@ -26,9 +27,10 @@ Does not update imports or other references; find them with grep. Fails on folde
             }),
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         },
-        ({ from, to }) =>
-            run(() =>
-                oneAtATime(async () => {
+        ({ from, to }, ctx) =>
+            run(async () => {
+                await requirePermission({ edit: `move_file ${from} -> ${to}`, signal: ctx.mcpReq.signal });
+                return oneAtATime(async () => {
                     const [source, target] = [await resolveInWorkspace(from), await resolveInWorkspace(to)];
                     await assertWritable(source);
                     await assertWritable(target);
@@ -48,7 +50,7 @@ Does not update imports or other references; find them with grep. Fails on folde
                     const [before, after] = [await relativeToWorkspace(source), await relativeToWorkspace(target)];
                     await moveSnapshots(before, after);
                     return `Moved ${before} to ${after}`;
-                }),
-            ),
+                });
+            }),
     );
 }

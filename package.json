@@ -9,6 +9,7 @@
         "dev": "vp dev --port 3000",
         "generate-routes": "vp build",
         "build": "vp build",
+        "start": "node .output/server/index.mjs",
         "preview": "vp preview",
         "db:push": "drizzle-kit push",
         "db:generate": "drizzle-kit generate",

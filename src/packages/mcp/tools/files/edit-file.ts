@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { preview, requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { takeSnapshot } from "../../lib/snapshots";
 import { encodeText, readText, writeAtomic } from "../../lib/text-file";
@@ -27,9 +28,13 @@ Requires read_file first, and fails if the file changed since. old_string must m
             }),
             annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         },
-        ({ file_path, old_string, new_string, replace_all = false }) =>
-            run(() =>
-                oneAtATime(async () => {
+        ({ file_path, old_string, new_string, replace_all = false }, ctx) =>
+            run(async () => {
+                await requirePermission({
+                    edit: `edit_file ${file_path}${replace_all ? " (every occurrence)" : ""}\n--- replace\n${preview(old_string)}\n+++ with\n${preview(new_string)}`,
+                    signal: ctx.mcpReq.signal,
+                });
+                return oneAtATime(async () => {
                     if (old_string === new_string) throw new Error("old_string and new_string are identical.");
                     const abs = await resolveInWorkspace(file_path);
                     await assertWritable(abs);
@@ -58,7 +63,7 @@ Requires read_file first, and fails if the file changed since. old_string must m
                     await writeAtomic(abs, data);
                     await markEdited(abs);
                     return `Edited ${await relativeToWorkspace(abs)} (${count} replacement${count === 1 ? "" : "s"}, snapshot ${snapshot})`;
-                }),
-            ),
+                });
+            }),
     );
 }

@@ -1,0 +1,166 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { createMcpServer } from "../server";
+import { isAllowed, setAsker } from "./permissions";
+import type { Answer } from "./terminal";
+import { readUserConfig } from "./user-config";
+
+const handler = createMcpHandler(createMcpServer);
+const home = process.cwd();
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "codemcp-perm-")));
+const config = path.join(root, "config-home/codemcp/codemcp.json");
+
+let answer: Answer = "no";
+const questions: string[] = [];
+
+async function request<T>(method: string, params: object): Promise<T> {
+    const response = await handler.fetch(
+        new Request("http://localhost/mcp", {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        }),
+    );
+    const body = await response.text();
+    const json = body.startsWith("{") ? body : (body.split("data: ").at(-1) ?? "");
+    return (JSON.parse(json) as { result: T }).result;
+}
+
+async function call(name: string, args: object = {}): Promise<string> {
+    const result = await request<{ content: { text: string }[]; isError?: boolean }>("tools/call", {
+        name,
+        arguments: args,
+    });
+    return `${result.isError ? "ERROR: " : ""}${result.content[0].text}`;
+}
+
+const settings = (defaultMode: string, extra: { allow?: string[]; trusted?: boolean } = {}) =>
+    writeFileSync(
+        config,
+        JSON.stringify({
+            permissions: { defaultMode, allow: extra.allow ?? [] },
+            trustedFolders: extra.trusted === false ? [] : [root],
+        }),
+    );
+
+/** A call of every tool that changes something, which must all go through the permission check. */
+const changes: Record<string, object> = {
+    write_file: { file_path: "new.txt", content: "x" },
+    edit_file: { file_path: "kept.txt", old_string: "kept", new_string: "x" },
+    delete_file: { file_path: "kept.txt" },
+    move_file: { from: "kept.txt", to: "moved.txt" },
+    restore_file: { file_path: "kept.txt" },
+    bash: { command: "echo x > ran.txt" },
+};
+
+beforeAll(() => {
+    mkdirSync(path.dirname(config), { recursive: true });
+    process.env.XDG_CONFIG_HOME = path.join(root, "config-home");
+    process.chdir(root);
+    writeFileSync("kept.txt", "kept");
+    setAsker(async (question) => {
+        questions.push(question);
+        return answer;
+    });
+});
+afterAll(() => {
+    process.chdir(home);
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+describe("permissions", () => {
+    it("starts in manual mode, trusting no folder", () => {
+        expect(readUserConfig()).toEqual({ permissions: { defaultMode: "manual", allow: [] }, trustedFolders: [] });
+    });
+
+    it("guards every tool that changes something", async () => {
+        const { tools } = await request<{ tools: { name: string; annotations: { readOnlyHint: boolean } }[] }>(
+            "tools/list",
+            {},
+        );
+        const changing = tools.filter((tool) => !tool.annotations.readOnlyHint).map((tool) => tool.name);
+        // These two only change the server's own list, or stop a command that was already allowed.
+        expect(changing.sort()).toEqual([...Object.keys(changes), "kill_task", "todo_write"].sort());
+    });
+
+    it.each([
+        ["an untrusted folder", () => settings("bypassPermissions", { trusted: false }), "not trusted"],
+        ["plan mode", () => settings("plan"), "plan mode"],
+    ])("is read-only in %s", async (_, apply, reason) => {
+        apply();
+        for (const [name, args] of Object.entries(changes)) {
+            expect(await call(name, args)).toContain(reason);
+        }
+        expect(await call("read_file", { file_path: "kept.txt" })).toContain("kept");
+        expect(existsSync("new.txt") || existsSync("ran.txt") || existsSync("moved.txt")).toBe(false);
+    });
+
+    it("asks before changes and commands in manual mode", async () => {
+        settings("manual");
+        answer = "no";
+        for (const [name, args] of Object.entries(changes)) {
+            expect(await call(name, args)).toContain("did not approve");
+        }
+        answer = "unavailable";
+        expect(await call("bash", changes.bash)).toContain("cannot read an answer");
+        expect(existsSync("new.txt") || existsSync("ran.txt") || existsSync("moved.txt")).toBe(false);
+
+        answer = "yes";
+        expect(await call("write_file", changes.write_file)).toContain("Created");
+        expect(await call("bash", { command: "echo approved" })).toContain("approved");
+    });
+
+    it("shows characters that could hide part of a command", async () => {
+        settings("manual");
+        answer = "no";
+        await call("bash", { command: "echo hidden\r\u001B[2Kecho safe\u202E" });
+        expect(questions.at(-1)).toContain("echo hidden\\u{d}\\u{1b}[2Kecho safe\\u{202e}");
+    });
+
+    it("lets file changes through in acceptEdits mode, but not commands", async () => {
+        settings("acceptEdits");
+        answer = "no";
+        expect(await call("write_file", { file_path: "free.txt", content: "x" })).toContain("Created");
+        expect(await call("bash", changes.bash)).toContain("did not approve");
+    });
+
+    it("runs allowed commands without asking", async () => {
+        settings("manual", { allow: ["Bash(echo *)"] });
+        answer = "no";
+        expect(await call("bash", { command: "echo allowed" })).toContain("allowed");
+        expect(await call("bash", { command: "echo a && touch ran.txt" })).toContain("did not approve");
+        expect(existsSync("ran.txt")).toBe(false);
+    });
+
+    it("matches a rule to one command only", () => {
+        const rules = ["Bash(git status)", "Bash(vp test *)", "Bash(a && b)"];
+        for (const command of ["git status", "vp test", "vp test src", "a && b"]) {
+            expect(isAllowed(command, rules)).toBe(true);
+        }
+        const others = [
+            "git status -s",
+            "vp testx",
+            "vp test; rm x",
+            "vp test $(rm x)",
+            "vp test > x",
+            "vp test\nrm x",
+        ];
+        for (const command of others) expect(isAllowed(command, rules)).toBe(false);
+    });
+
+    it("never lets the file tools change the settings", async () => {
+        settings("bypassPermissions");
+        const file_path = "config-home/codemcp/codemcp.json";
+        await call("read_file", { file_path });
+        expect(await call("write_file", { file_path, content: "{}" })).toContain("permission settings");
+    });
+
+    it("allows nothing when the settings cannot be read", async () => {
+        writeFileSync(config, '{ "permissions": { "defaultMode": "auto" } }');
+        expect(await call("bash", changes.bash)).toContain("Invalid settings");
+        expect(existsSync("ran.txt")).toBe(false);
+    });
+});

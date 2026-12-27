@@ -2,6 +2,7 @@ import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { preview, requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { takeSnapshot } from "../../lib/snapshots";
 import { encodeText, readText, writeAtomic } from "../../lib/text-file";
@@ -29,9 +30,13 @@ Fails on protected files: git internals, secrets, agent settings, shell start-up
             }),
             annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         },
-        ({ file_path, content }) =>
-            run(() =>
-                oneAtATime(async () => {
+        ({ file_path, content }, ctx) =>
+            run(async () => {
+                await requirePermission({
+                    edit: `write_file ${file_path}\n${preview(content)}`,
+                    signal: ctx.mcpReq.signal,
+                });
+                return oneAtATime(async () => {
                     const abs = await resolveInWorkspace(file_path);
                     await assertWritable(abs);
                     const exists = await stat(abs).then(
@@ -47,7 +52,7 @@ Fails on protected files: git internals, secrets, agent settings, shell start-up
                     await writeAtomic(abs, data);
                     await markWritten(abs);
                     return `${exists ? "Updated" : "Created"} ${await relativeToWorkspace(abs)} (snapshot ${snapshot})`;
-                }),
-            ),
+                });
+            }),
     );
 }

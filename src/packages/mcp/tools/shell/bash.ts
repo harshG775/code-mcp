@@ -1,5 +1,6 @@
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { elapsedSeconds, lastLine, presentAll, startTask, type Task, waitForTask } from "../../lib/tasks";
 import { workspaceRoot } from "../../lib/workspace";
@@ -27,7 +28,7 @@ export function registerBash(server: McpServer) {
         "bash",
         {
             title: "Run Shell Command",
-            description: `Run a bash command: builds, tests, git, package managers. Every call starts a new shell in the workspace root, so cd and variables do not carry over; chain with && instead. No input can be typed, so pass flags like --yes.
+            description: `Run a bash command: builds, tests, git, package managers. Every call starts a new shell in the workspace root, so cd and variables do not carry over; chain with && instead. No input can be typed, so pass flags like --yes. The user may be asked to approve the command first; if it is refused, do not reword it to try again.
 For files use the dedicated tools: read_file, edit_file, list_dir, glob and grep, not cat, sed, ls, find or grep.
 Waits for the command to end. If it is still running after timeout (default 120s, max 600s) it is not killed: it continues in the background and you get its task id for bash_output and kill_task. For dev servers and other commands that do not end, set run_in_background. Every command is stopped after 60 minutes. Processes a command leaves running, e.g. with &, stay listed until they end or you stop them with kill_task.
 Output over 30,000 characters is returned as its start and end, and saved in full to a file for read_file. A failed command ends with its exit code.`,
@@ -46,6 +47,7 @@ Output over 30,000 characters is returned as its start and end, and saved in ful
         },
         ({ command, timeout = DEFAULT_TIMEOUT_MS, run_in_background = false }, ctx) =>
             run(async () => {
+                await requirePermission({ command, signal: ctx.mcpReq.signal });
                 const task = startTask(workspaceRoot(), command);
                 if (run_in_background) {
                     return `Started background task ${task.id}. Use bash_output to read its output and kill_task to stop it.`;

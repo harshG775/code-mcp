@@ -22,7 +22,7 @@ flowchart LR
     style server fill:#085041,stroke:#5dcaa5,color:#9fe1cb
 ```
 
-This is the planned design. Today `/mcp` has file, search, git and shell tools (no login yet, no command approval); `/api`, the GUI and events are not built yet.
+This is the planned design. Today `/mcp` has file, search, git and shell tools (no login yet); `/api`, the GUI and events are not built yet.
 
 # Getting Started
 
@@ -40,6 +40,39 @@ To build this application for production:
 ```bash
 pnpm build
 ```
+
+The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project.
+
+```bash
+pnpm start C:/path/to/project
+```
+
+## Permissions
+
+Your settings are in `~/.config/codemcp/codemcp.json`, created on first run:
+
+```json
+{
+    "permissions": {
+        "defaultMode": "manual",
+        "allow": ["Bash(git status)", "Bash(git log *)"]
+    },
+    "trustedFolders": ["C:/path/to/project"]
+}
+```
+
+| `defaultMode`       | File changes | Commands |
+| ------------------- | ------------ | -------- |
+| `manual` (default)  | ask          | ask      |
+| `acceptEdits`       | run          | ask      |
+| `plan`              | refused      | refused  |
+| `bypassPermissions` | run          | run      |
+
+- Reading and searching inside the workspace never ask. The file tools cannot leave it.
+- A folder that is not trusted is read-only. The server asks about it when it starts.
+- `allow` lists commands that run without asking: exact, or ending in ` *` for any arguments. A command that chains or redirects (`;`, `&&`, `|`, `>`, `$(...)`) only matches a rule that spells it out.
+- You answer questions in the server's terminal. `pnpm dev` cannot read your answer, so anything that would ask is refused there.
+- This is approval, not a sandbox: a command that runs has your full access, including to these settings.
 
 ## Styling
 

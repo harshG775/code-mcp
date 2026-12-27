@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { requirePermission } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { snapshotContent, snapshotsOf, takeSnapshot } from "../../lib/snapshots";
 import { writeAtomic } from "../../lib/text-file";
@@ -21,9 +22,10 @@ History follows a file moved with move_file. The newest 200 changes are kept, up
             }),
             annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         },
-        ({ file_path, snapshot: wanted }) =>
-            run(() =>
-                oneAtATime(async () => {
+        ({ file_path, snapshot: wanted }, ctx) =>
+            run(async () => {
+                await requirePermission({ edit: `restore_file ${file_path}`, signal: ctx.mcpReq.signal });
+                return oneAtATime(async () => {
                     const abs = await resolveInWorkspace(file_path);
                     await assertWritable(abs);
                     const rel = await relativeToWorkspace(abs);
@@ -47,7 +49,7 @@ History follows a file moved with move_file. The newest 200 changes are kept, up
                     forgetRead(abs);
                     const done = content ? `Restored ${rel}` : `Removed ${rel}, which did not exist`;
                     return `${done} as of before the ${chosen.before} at ${chosen.at}. To undo this, restore snapshot ${undo}.\n\nSnapshots, newest first:\n${list}`;
-                }),
-            ),
+                });
+            }),
     );
 }

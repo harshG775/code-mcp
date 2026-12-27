@@ -1,12 +1,21 @@
+// First, because the imports below create files in the current folder.
+import "#/packages/workspace-folder";
 import { definePlugin } from "nitro";
 import { authSecret } from "#/packages/auth/secret";
 import "#/packages/db";
+import { confirmTrust } from "#/packages/mcp/lib/permissions";
 import { describeLeftovers } from "#/packages/mcp/lib/task-records";
 import { sweepTempFiles } from "#/packages/mcp/lib/text-file";
+
+// The built server would listen on every network interface, and /mcp has no login: keep it to this computer. The Host
+// header check does not do that, because any machine can send "localhost". Setting HOST overrides this.
+process.env.HOST ??= "127.0.0.1";
 
 // Importing db creates the database, so all of .codemcp/ exists as soon as the server starts.
 export default definePlugin(() => {
     authSecret();
+    process.stdout.write(`Workspace: ${process.cwd()}\n`);
+    void confirmTrust().catch((error: Error) => process.stdout.write(`\n${error.message}\n`));
     void sweepTempFiles().catch(() => undefined);
     void describeLeftovers()
         // Not console.log: dev tooling can forward console output to browsers, and commands can hold secrets.

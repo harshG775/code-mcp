@@ -12,6 +12,7 @@ import { createMcpServer } from "../server";
 const handler = createMcpHandler(createMcpServer);
 const home = process.cwd();
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "codemcp-test-")));
+const configHome = mkdtempSync(path.join(tmpdir(), "codemcp-config-"));
 
 type Reply = { result: { content: { text: string }[]; isError?: boolean } };
 
@@ -45,12 +46,20 @@ const git = (...args: string[]) =>
 const taskId = (reply: string) => /task (\w{8})/.exec(reply)?.[1] ?? "";
 
 beforeAll(() => {
+    // These tests are about the tools themselves, so nothing is asked. Permissions have their own tests.
+    process.env.XDG_CONFIG_HOME = configHome;
+    mkdirSync(path.join(configHome, "codemcp"));
+    writeFileSync(
+        path.join(configHome, "codemcp/codemcp.json"),
+        JSON.stringify({ permissions: { defaultMode: "bypassPermissions" }, trustedFolders: [root] }),
+    );
     process.chdir(root);
     git("init");
 });
 afterAll(() => {
     process.chdir(home);
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    rmSync(configHome, { recursive: true, force: true });
 });
 
 describe("changing files", () => {

@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { gitStatus } from "../../lib/git";
 import { listFolder } from "../../lib/list-folder";
+import { describePermissions } from "../../lib/permissions";
 import { run } from "../../lib/result";
 import { readText } from "../../lib/text-file";
 import { renderTodos } from "../../lib/todos";
@@ -60,7 +61,7 @@ export function registerGetProjectContext(server: McpServer) {
                 ]);
                 const todos = renderTodos();
                 return [
-                    `Workspace: ${root}\nPlatform: ${process.platform}`,
+                    `Workspace: ${root}\nPlatform: ${process.platform}\nPermissions: ${describePermissions()}`,
                     `## Git\n${git}`,
                     `## Top-level files\n${files}`,
                     ...(todos ? [`## Todos\n${todos}`] : []),

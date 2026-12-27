@@ -1,12 +1,9 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { configDir, dataDir } from "../../data-dir";
 import { isProtectedPath, isSecretPath } from "./protected-paths";
-import { userConfigDir } from "./user-config";
 
-/**
- * The folder every file tool is confined to, next to its `.codemcp/`: the one given to the server (see
- * `start-arguments.ts`), or else the one it was started in.
- */
+/** The folder every file tool is confined to: the one given to the server, or else the one it was started in. */
 export const workspaceRoot = () => process.cwd();
 
 export function isInside(root: string, target: string): boolean {
@@ -53,14 +50,20 @@ async function bothNames(abs: string): Promise<string[]> {
     return [await relativeToWorkspace(abs), await relativeToWorkspace(await realpathOfExisting(abs))];
 }
 
+/** The server's own settings and data, which a workspace such as the home folder contains. */
+export async function isServerFile(abs: string): Promise<boolean> {
+    const real = await realpathOfExisting(abs);
+    const dirs = await Promise.all([configDir(), dataDir()].map(realpathOfExisting));
+    return dirs.some((dir) => isInside(dir, real));
+}
+
 export async function isSecret(abs: string): Promise<boolean> {
-    return (await bothNames(abs)).some(isSecretPath);
+    return (await isServerFile(abs)) || (await bothNames(abs)).some(isSecretPath);
 }
 
 export async function assertWritable(abs: string) {
-    // A workspace such as the home folder contains the settings that say what the AI may do.
-    if (isInside(await realpathOfExisting(userConfigDir()), await realpathOfExisting(abs))) {
-        throw new Error("Modifying the permission settings is blocked: only the user can change them.");
+    if (await isServerFile(abs)) {
+        throw new Error("Modifying the server's permission settings and data is blocked: only the user can.");
     }
     if ((await bothNames(abs)).some(isProtectedPath)) {
         throw new Error(
@@ -78,7 +81,7 @@ export async function searchableFiles(files: string[]): Promise<{ abs: string; r
             // Symlinks can point outside the workspace, so a file only counts if its real location is inside.
             if (real === null || !isInside(root, real)) return [];
             const rel = toRelative(root, abs);
-            if (isSecretPath(rel) || isSecretPath(toRelative(root, real))) return [];
+            if (isSecretPath(rel) || isSecretPath(toRelative(root, real)) || (await isServerFile(real))) return [];
             const info = await stat(real).catch(() => null);
             return info?.isFile() ? [{ abs, rel, mtimeMs: info.mtimeMs }] : [];
         }),

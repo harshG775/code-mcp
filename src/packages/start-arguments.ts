@@ -5,7 +5,7 @@ import { setStartMode } from "#/packages/mcp/lib/terminal";
 import { MODES } from "#/packages/mcp/lib/user-config";
 
 // `node .output/server/index.mjs [folder] [--mode <mode>]`. Importing this file moves to that folder, so import it before
-// anything that touches `.codemcp/`. Under `vp dev` the server is in a worker thread and the arguments are Vite's.
+// anything that depends on the current folder. Under `vp dev` the server is in a worker thread and the arguments are Vite's.
 
 function fail(message: string): never {
     process.stderr.write(`${message}\n`);

@@ -49,7 +49,12 @@ pnpm start C:/path/to/project --mode plan
 
 ## Permissions
 
-Your settings are in `~/.config/codemcp/codemcp.json`, created on first run:
+Everything the server keeps is in your home folder, not in your projects:
+
+- `~/.config/codemcp/`: `codemcp.json` (your settings) and `service.json` (the server's secret)
+- `~/.local/share/codemcp/`: the database, and each project's undo snapshots and running commands
+
+Your settings are in `codemcp.json`, created on first run:
 
 ```json
 {

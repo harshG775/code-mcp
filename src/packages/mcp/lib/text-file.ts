@@ -2,7 +2,7 @@ import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { access, constants, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { TEMP_DIR } from "#/packages/data-dir";
+import { tempDir } from "#/packages/data-dir";
 import { realpathOfExisting } from "./workspace";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -77,7 +77,7 @@ async function writeThenSwap(temp: string, target: string, data: Buffer, mode: n
 
 /**
  * Writes to a temporary file, then swaps it in, so a crash never leaves half a file. The temporary file lives
- * in `.codemcp/`, so a crash leaves nothing among the user's files either.
+ * in the server's data folder, so a crash leaves nothing among the user's files either.
  */
 export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666) {
     // Swapping would replace a symlink itself, so write where it points.
@@ -88,9 +88,9 @@ export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666
 
     const mode = existing?.mode ?? newFileMode;
     const name = `${path.basename(target)}.${randomUUID().slice(0, 8)}.tmp`;
-    await mkdir(TEMP_DIR, { recursive: true });
+    await mkdir(tempDir(), { recursive: true });
     try {
-        await writeThenSwap(path.join(TEMP_DIR, name), target, data, mode);
+        await writeThenSwap(path.join(tempDir(), name), target, data, mode);
     } catch (error) {
         // A file cannot be moved across drives, so for a target on another one the temporary file goes beside it.
         if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
@@ -100,9 +100,9 @@ export async function writeAtomic(abs: string, data: Buffer, newFileMode = 0o666
 
 /** Removes temporary files an earlier server left behind. Recent ones may belong to a server still writing. */
 export async function sweepTempFiles(olderThanMs = 60_000) {
-    for (const name of await readdir(TEMP_DIR).catch(() => [])) {
+    for (const name of await readdir(tempDir()).catch(() => [])) {
         if (!name.endsWith(".tmp")) continue;
-        const file = path.join(TEMP_DIR, name);
+        const file = path.join(tempDir(), name);
         const info = await stat(file).catch(() => null);
         if (info && Date.now() - info.mtimeMs >= olderThanMs) await rm(file, { force: true });
     }

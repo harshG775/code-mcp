@@ -1,16 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { APP_NAME } from "../../constants";
+import { configDir } from "../../data-dir";
 
-// Kept in the user's own config folder, not in the workspace, so that a project cannot grant itself permissions.
-export const userConfigDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), "codemcp");
-export const userConfigFile = () => path.join(userConfigDir(), "codemcp.json");
+// Kept in the user's home folder, not in the workspace, so that a project cannot grant itself permissions.
+export const userConfigFile = () => path.join(configDir(), `${APP_NAME}.json`);
 
 export const MODES = ["manual", "acceptEdits", "plan", "bypassPermissions"] as const;
 export type Mode = (typeof MODES)[number];
 
 const configSchema = z.strictObject({
+    serverUrl: z.url().optional(),
     permissions: z
         .strictObject({
             defaultMode: z.enum(MODES).default("manual"),
@@ -33,7 +34,7 @@ export function readUserConfig(): UserConfig {
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         const config = configSchema.parse({});
-        mkdirSync(userConfigDir(), { recursive: true });
+        mkdirSync(configDir(), { recursive: true });
         write(config, "wx");
         return config;
     }

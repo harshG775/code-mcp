@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { BroadcastChannel } from "node:worker_threads";
+import { APP_NAME } from "../../constants";
 import type { Answer, Terminal } from "./terminal";
 import type { Mode } from "./user-config";
 
 // Under `vp dev` the server runs in a worker thread, which cannot read the keyboard. It asks the main thread instead.
 
-const CHANNEL = "codemcp-terminal";
+const CHANNEL = `${APP_NAME}-terminal`;
 const REPLY_MS = 5000;
 
 type Message = { id: string } & (

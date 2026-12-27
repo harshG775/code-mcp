@@ -2,10 +2,11 @@ import { chmodSync, createWriteStream, lstatSync, mkdirSync, type WriteStream } 
 import { readdir, realpath, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { APP_NAME } from "../../constants";
 import { isInside, realpathOfExisting } from "./workspace";
 
 const SPILL_TTL_MS = 24 * 60 * 60_000;
-const SPILL_DIR = path.join(os.tmpdir(), "codemcp-output");
+const SPILL_DIR = path.join(os.tmpdir(), `${APP_NAME}-output`);
 
 async function pruneOld() {
     const names = await readdir(SPILL_DIR).catch(() => []);

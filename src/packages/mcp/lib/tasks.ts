@@ -6,6 +6,10 @@ import { killGroup, killGroupsSync, processGroups } from "./process-groups";
 import { createSpill } from "./spill";
 import { removeRecord, saveRecord } from "./task-records";
 
+/** Without the address and port of this server, which a dev server started by a command would take over. */
+const commandEnv = () =>
+    Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HOST|PORT|NITRO_.*)$/i.test(name)));
+
 const MAX_OUTPUT_CHARS = 30_000;
 const HEAD_CHARS = 10_000;
 const TAIL_CHARS = 20_000;
@@ -111,7 +115,7 @@ function spawnShell(root: string, script: string): ChildProcess {
     try {
         return spawn(resolveBash(), ["-c", script], {
             cwd: root,
-            env: process.env,
+            env: commandEnv(),
             stdio: ["ignore", "pipe", "pipe"],
             detached: process.platform !== "win32",
             windowsHide: true,

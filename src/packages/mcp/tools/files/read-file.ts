@@ -15,7 +15,7 @@ async function resolveReadable(filePath: string): Promise<string> {
     if (spilled) return spilled;
     const abs = await resolveInWorkspace(filePath);
     if (await isSecret(abs)) {
-        throw new Error("Reading secret files (.env, .pem, stored credentials, .codemcp/) is blocked.");
+        throw new Error("Reading secret files (.env, .pem, stored credentials, the server's own files) is blocked.");
     }
     return abs;
 }

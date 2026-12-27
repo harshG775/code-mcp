@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { TASKS_DIR } from "#/packages/data-dir";
+import { tasksDir } from "#/packages/data-dir";
 import { manualKillCommand, processGroups } from "./process-groups";
 
 // One file per command with processes still running, so they can be found after a server dies without stopping them.
@@ -16,12 +16,12 @@ const recordSchema = z.object({
 });
 export type TaskRecord = z.infer<typeof recordSchema>;
 
-const recordFile = (id: string) => path.join(TASKS_DIR, `${id}.json`);
+const recordFile = (id: string) => path.join(tasksDir(), `${id}.json`);
 
 /** Synchronous, so the record exists as soon as the process does. Failing to write it must not fail the command. */
 export function saveRecord(record: TaskRecord) {
     try {
-        mkdirSync(TASKS_DIR, { recursive: true });
+        mkdirSync(tasksDir(), { recursive: true });
         writeFileSync(recordFile(record.id), JSON.stringify(record, null, 4));
     } catch {
         // No disk space or permissions.
@@ -39,13 +39,13 @@ export function removeRecord(id: string) {
 function readRecords(): TaskRecord[] {
     let names: string[] = [];
     try {
-        names = readdirSync(TASKS_DIR).filter((name) => name.endsWith(".json"));
+        names = readdirSync(tasksDir()).filter((name) => name.endsWith(".json"));
     } catch {
         return [];
     }
     return names.flatMap((name) => {
         try {
-            return [recordSchema.parse(JSON.parse(readFileSync(path.join(TASKS_DIR, name), "utf8")))];
+            return [recordSchema.parse(JSON.parse(readFileSync(path.join(tasksDir(), name), "utf8")))];
         } catch {
             return [];
         }

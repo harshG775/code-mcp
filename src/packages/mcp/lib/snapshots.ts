@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { SNAPSHOT_DIR } from "#/packages/data-dir";
+import { snapshotDir } from "#/packages/data-dir";
 import { relativeToWorkspace, samePathKey } from "./workspace";
 
 const MAX_SNAPSHOTS = 200;
@@ -19,8 +19,8 @@ const snapshotSchema = z.object({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
-const metaFile = (id: string) => path.join(SNAPSHOT_DIR, `${id}.json`);
-export const snapshotContent = (id: string) => path.join(SNAPSHOT_DIR, `${id}.bin`);
+const metaFile = (id: string) => path.join(snapshotDir(), `${id}.json`);
+export const snapshotContent = (id: string) => path.join(snapshotDir(), `${id}.bin`);
 
 let sequence = 0;
 
@@ -29,7 +29,7 @@ const ORPHAN_AGE_MS = 60_000;
 
 /** Keeps the newest snapshots, within both a count and a total size. The newest one is always kept. */
 export async function pruneSnapshots(maxCount = MAX_SNAPSHOTS, maxBytes = MAX_TOTAL_BYTES) {
-    const names = await readdir(SNAPSHOT_DIR);
+    const names = await readdir(snapshotDir());
     const described = new Set(names.filter((name) => name.endsWith(".json")).map((name) => path.parse(name).name));
     const ids = [...new Set(names.map((name) => path.parse(name).name))].sort().reverse();
 
@@ -54,7 +54,7 @@ export async function pruneSnapshots(maxCount = MAX_SNAPSHOTS, maxBytes = MAX_TO
 
 /** Keeps the file's current content, so the change about to be made can be undone with restore_file. */
 export async function takeSnapshot(abs: string, before: Snapshot["before"]): Promise<string> {
-    await mkdir(SNAPSHOT_DIR, { recursive: true });
+    await mkdir(snapshotDir(), { recursive: true });
     // Sorts by age as plain text.
     const id = `${Date.now()}-${String(sequence++ % 1000).padStart(3, "0")}`;
     const info = await stat(abs).catch(() => null);
@@ -75,11 +75,11 @@ export async function takeSnapshot(abs: string, before: Snapshot["before"]): Pro
 }
 
 async function allSnapshots(): Promise<Snapshot[]> {
-    const names = (await readdir(SNAPSHOT_DIR).catch(() => [])).filter((name) => name.endsWith(".json"));
+    const names = (await readdir(snapshotDir()).catch(() => [])).filter((name) => name.endsWith(".json"));
     const all = await Promise.all(
         names.map(async (name) => {
             try {
-                return snapshotSchema.parse(JSON.parse(await readFile(path.join(SNAPSHOT_DIR, name), "utf8")));
+                return snapshotSchema.parse(JSON.parse(await readFile(path.join(snapshotDir(), name), "utf8")));
             } catch {
                 return null;
             }

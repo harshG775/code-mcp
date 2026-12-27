@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { snapshotDir, tasksDir, tempDir } from "../../data-dir";
 import { pruneSnapshots } from "../lib/snapshots";
 import { explainStartError } from "../lib/tasks";
 import { sweepTempFiles } from "../lib/text-file";
@@ -48,6 +49,7 @@ const taskId = (reply: string) => /task (\w{8})/.exec(reply)?.[1] ?? "";
 beforeAll(() => {
     // These tests are about the tools themselves, so nothing is asked. Permissions have their own tests.
     process.env.XDG_CONFIG_HOME = configHome;
+    process.env.XDG_DATA_HOME = path.join(configHome, "data");
     mkdirSync(path.join(configHome, "codemcp"));
     writeFileSync(
         path.join(configHome, "codemcp/codemcp.json"),
@@ -177,24 +179,23 @@ describe("changing files", () => {
     });
 
     it("writes through a temporary file kept out of the user's folders", async () => {
-        const temp = ".codemcp/.local/share/codemcp/tmp";
         await call("write_file", { file_path: "clean/a.txt", content: "a" });
         expect(readdirSync(file("clean"))).toEqual(["a.txt"]);
-        expect(readdirSync(file(temp))).toEqual([]);
+        expect(readdirSync(tempDir())).toEqual([]);
 
-        put(`${temp}/left-by-a-crash.tmp`, "half");
+        writeFileSync(path.join(tempDir(), "left-by-a-crash.tmp"), "half");
         await sweepTempFiles();
-        expect(readdirSync(file(temp))).toHaveLength(1);
+        expect(readdirSync(tempDir())).toHaveLength(1);
         await sweepTempFiles(0);
-        expect(readdirSync(file(temp))).toEqual([]);
+        expect(readdirSync(tempDir())).toEqual([]);
     });
 
     it("limits how much the undo snapshots may take", async () => {
         put("sized.txt", "x".repeat(100));
         await call("read_file", { file_path: "sized.txt" });
         for (const content of ["a", "b"]) await call("write_file", { file_path: "sized.txt", content });
-        const snapshots = () => readdirSync(file(".codemcp/.local/share/codemcp/snapshots"));
-        put(".codemcp/.local/share/codemcp/snapshots/1000-000.bin", "orphan");
+        const snapshots = () => readdirSync(snapshotDir());
+        writeFileSync(path.join(snapshotDir(), "1000-000.bin"), "orphan");
 
         await pruneSnapshots(3);
         expect(snapshots().filter((name) => name.endsWith(".json"))).toHaveLength(3);
@@ -202,6 +203,16 @@ describe("changing files", () => {
         // Even a limit nothing fits in keeps the latest change undoable.
         await pruneSnapshots(3, 0);
         expect(snapshots().filter((name) => name.endsWith(".json"))).toHaveLength(1);
+    });
+
+    it("keeps each project's snapshots and commands apart", () => {
+        const here = [snapshotDir(), tasksDir()];
+        process.chdir(home);
+        const elsewhere = [snapshotDir(), tasksDir()];
+        process.chdir(root);
+        expect(elsewhere[0]).not.toBe(here[0]);
+        expect(elsewhere[1]).not.toBe(here[1]);
+        expect([snapshotDir(), tasksDir()]).toEqual(here);
     });
 
     it("blocks protected and secret files", async () => {
@@ -316,7 +327,7 @@ describe("commands", () => {
     }, 30_000);
 
     it("tracks what a command leaves running, until it is stopped", async () => {
-        const records = () => readdirSync(file(".codemcp/.local/share/codemcp/tasks"));
+        const records = () => readdirSync(tasksDir());
         const reply = await call("bash", { command: "sleep 60 >/dev/null 2>&1 &" });
         expect(reply).toContain("left processes running");
         const id = taskId(reply);
@@ -326,6 +337,15 @@ describe("commands", () => {
         expect(await call("kill_task", { task_id: id })).toBe(`Stopped task ${id}.`);
         expect(records()).toEqual([]);
         expect(await call("kill_task", { task_id: id })).toContain("already finished");
+    }, 30_000);
+
+    it("keeps the server's own address and port from commands", async () => {
+        process.env.PORT = "3999";
+        process.env.NITRO_PORT = "3999";
+        const reply = await call("bash", { command: 'echo "[$PORT$NITRO_PORT] ${PATH:+has-path}"' });
+        delete process.env.PORT;
+        delete process.env.NITRO_PORT;
+        expect(reply).toBe("[] has-path\n");
     }, 30_000);
 
     it("tells the model not to work around a blocked command", () => {

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { DB_URL, ensureDataDir } from "#/packages/data-dir";
+import { APP_NAME } from "#/packages/constants";
+import { dbUrl, ensureDataDir } from "#/packages/data-dir";
 import { relations } from "./relations";
 
 // Bundled because the app can run from any folder.
@@ -15,10 +16,10 @@ const migrations = import.meta.glob<string>("/drizzle/*/migration.sql", {
 
 ensureDataDir();
 
-export const db = drizzle(DB_URL, { relations: relations });
+export const db = drizzle(dbUrl(), { relations: relations });
 
 // The migrator only reads from disk.
-const temp = mkdtempSync(join(tmpdir(), "codemcp-"));
+const temp = mkdtempSync(join(tmpdir(), `${APP_NAME}-`));
 for (const [path, sql] of Object.entries(migrations)) {
     const target = join(temp, path);
     mkdirSync(dirname(target), { recursive: true });

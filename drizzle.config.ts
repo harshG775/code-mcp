@@ -1,5 +1,5 @@
 import { defineConfig } from "drizzle-kit";
-import { DB_URL, ensureDataDir } from "./src/packages/data-dir";
+import { dbUrl, ensureDataDir } from "./src/packages/data-dir";
 
 ensureDataDir();
 
@@ -8,6 +8,6 @@ export default defineConfig({
     schema: "./src/packages/db/schema/index.ts",
     dialect: "sqlite",
     dbCredentials: {
-        url: DB_URL,
+        url: dbUrl(),
     },
 });

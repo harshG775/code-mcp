@@ -1,33 +1,32 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { z } from "zod";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { APP_NAME } from "./constants";
 
-const ROOT = ".codemcp";
-export const CONFIG_DIR = `${ROOT}/.config/codemcp`;
-const DATA_DIR = `${ROOT}/.local/share/codemcp`;
-export const SNAPSHOT_DIR = `${DATA_DIR}/snapshots`;
-export const TASKS_DIR = `${DATA_DIR}/tasks`;
+// In the user's home folder, not in any project: settings in ~/.config/codemcp, data in ~/.local/share/codemcp.
+// This file is also loaded by vite.config.ts, so it uses no app aliases.
+
+export const configDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), APP_NAME);
+export const dataDir = () => path.join(process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share"), APP_NAME);
+
+/** What belongs to the current workspace, apart from other projects', so that none sees another's files or commands. */
+function projectDir() {
+    const folder = process.cwd();
+    // One project for every spelling, as Windows and macOS do not tell upper and lower case apart.
+    const key = process.platform === "win32" || process.platform === "darwin" ? folder.toLowerCase() : folder;
+    const hash = createHash("sha256").update(key).digest("hex").slice(0, 12);
+    return path.join(dataDir(), "projects", `${path.basename(folder)}-${hash}`);
+}
+
+export const snapshotDir = () => path.join(projectDir(), "snapshots");
+export const tasksDir = () => path.join(projectDir(), "tasks");
 /** Files being written, before they are swapped into place. */
-export const TEMP_DIR = `${DATA_DIR}/tmp`;
-export const DB_URL = `file:${DATA_DIR}/codemcp.db`;
-
-const settingsSchema = z.strictObject({ serverUrl: z.url().optional() });
+export const tempDir = () => path.join(dataDir(), "tmp");
+export const dbUrl = () => `file:${path.join(dataDir(), `${APP_NAME}.db`).replaceAll("\\", "/")}`;
 
 export function ensureDataDir() {
-    mkdirSync(CONFIG_DIR, { recursive: true });
-    mkdirSync(`${DATA_DIR}/log`, { recursive: true });
-    mkdirSync(SNAPSHOT_DIR, { recursive: true });
-    mkdirSync(TASKS_DIR, { recursive: true });
-    mkdirSync(TEMP_DIR, { recursive: true });
-    createIfMissing(`${ROOT}/.gitignore`, "*\n");
-    createIfMissing(`${CONFIG_DIR}/codemcp.json`, "{}\n");
-}
-
-export function readSettings() {
-    ensureDataDir();
-    const json: unknown = JSON.parse(readFileSync(`${CONFIG_DIR}/codemcp.json`, "utf8"));
-    return settingsSchema.parse(json);
-}
-
-function createIfMissing(file: string, content: string) {
-    if (!existsSync(file)) writeFileSync(file, content);
+    for (const dir of [configDir(), path.join(dataDir(), "log"), snapshotDir(), tasksDir(), tempDir()]) {
+        mkdirSync(dir, { recursive: true });
+    }
 }

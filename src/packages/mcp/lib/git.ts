@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
+import path from "node:path";
 import { resolveExecutable } from "./executables";
 import { isSecretPath } from "./protected-paths";
+import { isServerFile } from "./workspace";
 
 const TIMEOUT_MS = 30_000;
 
@@ -31,7 +33,11 @@ export async function gitDiff(
     const only = file === "." ? "." : `:(literal)${file}`;
 
     const names = await runGit(cwd, [...flags, "--no-renames", "--name-only", "-z", ...revision, "--", only]);
-    const hidden = names.split("\0").filter((name) => name && isSecretPath(name));
+    const changed = names.split("\0").filter(Boolean);
+    const secret = await Promise.all(
+        changed.map(async (name) => isSecretPath(name) || (await isServerFile(path.join(cwd, name)))),
+    );
+    const hidden = changed.filter((_, index) => secret[index]);
     const diff = await runGit(cwd, [
         ...flags,
         ...revision,

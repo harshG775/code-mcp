@@ -60,6 +60,7 @@ const changes: Record<string, object> = {
 beforeAll(() => {
     mkdirSync(path.dirname(config), { recursive: true });
     process.env.XDG_CONFIG_HOME = path.join(root, "config-home");
+    process.env.XDG_DATA_HOME = path.join(root, "data-home");
     process.chdir(root);
     writeFileSync("kept.txt", "kept");
     setAsker(async (question) => {
@@ -152,11 +153,17 @@ describe("permissions", () => {
         for (const command of others) expect(isAllowed(command, rules)).toBe(false);
     });
 
-    it("never lets the file tools change the settings", async () => {
+    it("keeps the server's own files from the file tools, in a workspace that contains them", async () => {
         settings("bypassPermissions");
-        const file_path = "config-home/codemcp/codemcp.json";
-        await call("read_file", { file_path });
-        expect(await call("write_file", { file_path, content: "{}" })).toContain("permission settings");
+        writeFileSync(path.join(root, "config-home/codemcp/service.json"), "needle");
+        mkdirSync(path.join(root, "data-home/codemcp"), { recursive: true });
+        writeFileSync(path.join(root, "data-home/codemcp/codemcp.db"), "needle");
+        for (const file_path of ["config-home/codemcp/service.json", "data-home/codemcp/codemcp.db"]) {
+            expect(await call("read_file", { file_path })).toContain("blocked");
+            expect(await call("write_file", { file_path, content: "{}" })).toContain("permission settings and data");
+            expect(await call("delete_file", { file_path })).toContain("permission settings and data");
+        }
+        expect(await call("grep", { pattern: "needle" })).toBe("No matches.");
     });
 
     it("goes round the modes with the m key, never into bypassPermissions", () => {

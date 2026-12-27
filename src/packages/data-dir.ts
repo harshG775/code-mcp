@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { APP_NAME } from "./constants";
 
-// In the user's home folder, not in any project: settings in ~/.config/codemcp, data in ~/.local/share/codemcp.
+// In the user's home folder, not in any project: settings in ~/.config/remote-harness, data in ~/.local/share/remote-harness.
 // This file is also loaded by vite.config.ts, so it uses no app aliases.
 
 export const configDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config"), APP_NAME);

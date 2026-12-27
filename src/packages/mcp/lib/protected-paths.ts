@@ -1,4 +1,4 @@
-const PROTECTED_DIRS = new Set([".git", ".ssh", ".aws", ".gnupg", ".codemcp"]);
+const PROTECTED_DIRS = new Set([".git", ".ssh", ".aws", ".gnupg", ".remote-harness"]);
 const PROTECTED_FILES = new Set([
     ".bashrc",
     ".bash_profile",
@@ -34,7 +34,7 @@ export function isSecretPath(relativePath: string): boolean {
     const parts = partsOf(relativePath);
     const name = parts.at(-1) ?? "";
     return (
-        parts.includes(".codemcp") ||
+        parts.includes(".remote-harness") ||
         isEnvFile(name) ||
         name.endsWith(".pem") ||
         name === ".git-credentials" ||

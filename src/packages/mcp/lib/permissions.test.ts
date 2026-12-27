@@ -11,8 +11,8 @@ import { readUserConfig } from "./user-config";
 
 const handler = createMcpHandler(createMcpServer);
 const home = process.cwd();
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "codemcp-perm-")));
-const config = path.join(root, "config-home/codemcp/codemcp.json");
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-harness-perm-")));
+const config = path.join(root, "config-home/remote-harness/remote-harness.json");
 
 let answer: Answer = "no";
 const questions: string[] = [];
@@ -38,12 +38,13 @@ async function call(name: string, args: object = {}): Promise<string> {
     return `${result.isError ? "ERROR: " : ""}${result.content[0].text}`;
 }
 
-const settings = (defaultMode: string, extra: { allow?: string[]; trusted?: boolean } = {}) =>
+const settings = (defaultMode: string, extra: { allow?: string[]; trusted?: boolean; projects?: object } = {}) =>
     writeFileSync(
         config,
         JSON.stringify({
             permissions: { defaultMode, allow: extra.allow ?? [] },
             trustedFolders: extra.trusted === false ? [] : [root],
+            projects: extra.projects ?? {},
         }),
     );
 
@@ -75,7 +76,11 @@ afterAll(() => {
 
 describe("permissions", () => {
     it("starts in manual mode, trusting no folder", () => {
-        expect(readUserConfig()).toEqual({ permissions: { defaultMode: "manual", allow: [] }, trustedFolders: [] });
+        expect(readUserConfig()).toEqual({
+            permissions: { defaultMode: "manual", allow: [] },
+            trustedFolders: [],
+            projects: {},
+        });
     });
 
     it("guards every tool that changes something", async () => {
@@ -137,6 +142,35 @@ describe("permissions", () => {
         expect(existsSync("ran.txt")).toBe(false);
     });
 
+    it("applies a project's rules in its own folder and those inside it", async () => {
+        answer = "no";
+        const project = (permissions: object) => ({ permissions });
+        const elsewhere = path.join(root, "elsewhere");
+
+        settings("manual", { projects: { [elsewhere]: project({ defaultMode: "bypassPermissions" }) } });
+        expect(await call("bash", { command: "echo other" })).toContain("did not approve");
+
+        settings("manual", {
+            allow: ["Bash(echo global)"],
+            projects: { [path.dirname(root)]: project({ allow: ["Bash(echo mine)"] }) },
+        });
+        expect(await call("bash", { command: "echo global" })).toContain("global");
+        expect(await call("bash", { command: "echo mine" })).not.toContain("ERROR");
+
+        // The closest entry wins.
+        settings("bypassPermissions", {
+            projects: {
+                [path.dirname(root)]: project({ defaultMode: "acceptEdits" }),
+                [root]: project({ defaultMode: "plan" }),
+            },
+        });
+        expect(await call("bash", changes.bash)).toContain("plan mode");
+
+        settings("bypassPermissions", { projects: { "some/folder": project({ defaultMode: "plan" }) } });
+        expect(await call("bash", changes.bash)).toContain("full path");
+        expect(existsSync("ran.txt")).toBe(false);
+    });
+
     it("matches a rule to one command only", () => {
         const rules = ["Bash(git status)", "Bash(vp test *)", "Bash(a && b)"];
         for (const command of ["git status", "vp test", "vp test src", "a && b"]) {
@@ -155,10 +189,13 @@ describe("permissions", () => {
 
     it("keeps the server's own files from the file tools, in a workspace that contains them", async () => {
         settings("bypassPermissions");
-        writeFileSync(path.join(root, "config-home/codemcp/service.json"), "needle");
-        mkdirSync(path.join(root, "data-home/codemcp"), { recursive: true });
-        writeFileSync(path.join(root, "data-home/codemcp/codemcp.db"), "needle");
-        for (const file_path of ["config-home/codemcp/service.json", "data-home/codemcp/codemcp.db"]) {
+        writeFileSync(path.join(root, "config-home/remote-harness/service.json"), "needle");
+        mkdirSync(path.join(root, "data-home/remote-harness"), { recursive: true });
+        writeFileSync(path.join(root, "data-home/remote-harness/remote-harness.db"), "needle");
+        for (const file_path of [
+            "config-home/remote-harness/service.json",
+            "data-home/remote-harness/remote-harness.db",
+        ]) {
             expect(await call("read_file", { file_path })).toContain("blocked");
             expect(await call("write_file", { file_path, content: "{}" })).toContain("permission settings and data");
             expect(await call("delete_file", { file_path })).toContain("permission settings and data");

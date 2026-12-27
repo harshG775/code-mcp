@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
-import { type Mode, readUserConfig } from "./user-config";
+import { type Mode, permissionsFor, readUserConfig } from "./user-config";
+import { workspaceRoot } from "./workspace";
 
 // The keyboard of whoever runs the server: approvals, and keys that work like Vite's shortcuts. The AI cannot type here.
 // This file is also loaded by vite.config.ts, so it uses no app aliases.
@@ -21,8 +22,8 @@ export const KEY_HINT = "press m + enter to change the AI permission mode";
 
 type State = { mode?: Mode; ask?: Terminal["ask"] };
 // Kept on globalThis: the startup plugin and the routes may load this file separately, and stdin needs one reader.
-const globals = globalThis as { codemcpTerminal?: State };
-const state = (globals.codemcpTerminal ??= {});
+const globals = globalThis as { remoteHarnessTerminal?: State };
+const state = (globals.remoteHarnessTerminal ??= {});
 
 /** Sets the mode given at start, unless a key has already chosen one. */
 export function setStartMode(mode: Mode) {
@@ -31,7 +32,7 @@ export function setStartMode(mode: Mode) {
 
 function changeMode() {
     try {
-        state.mode = nextMode(state.mode ?? readUserConfig().permissions.defaultMode);
+        state.mode = nextMode(state.mode ?? permissionsFor(readUserConfig(), workspaceRoot()).defaultMode);
         process.stdout.write(`Permission mode: ${state.mode} (until the server stops)\n`);
     } catch (error) {
         process.stdout.write(`${(error as Error).message}\n`);

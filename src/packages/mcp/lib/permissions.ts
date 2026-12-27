@@ -1,9 +1,16 @@
-import { realpathSync } from "node:fs";
 import path from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { localTerminal, type Terminal } from "./terminal";
 import { remoteTerminal } from "./terminal-channel";
-import { addTrustedFolder, type Mode, readUserConfig, type UserConfig, userConfigFile } from "./user-config";
+import {
+    addTrustedFolder,
+    type Mode,
+    permissionsFor,
+    readUserConfig,
+    realPath,
+    type UserConfig,
+    userConfigFile,
+} from "./user-config";
 import { isInside, workspaceRoot } from "./workspace";
 
 const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -19,15 +26,7 @@ export function setAsker(asker: Terminal["ask"]) {
 }
 
 const currentMode = async (config: UserConfig): Promise<Mode> =>
-    (await terminal.mode()) ?? config.permissions.defaultMode;
-
-const realPath = (folder: string) => {
-    try {
-        return realpathSync.native(folder);
-    } catch {
-        return path.resolve(folder);
-    }
-};
+    (await terminal.mode()) ?? permissionsFor(config, workspaceRoot()).defaultMode;
 
 /** A trusted folder covers the folders inside it. */
 function isTrusted({ trustedFolders }: UserConfig, folder: string) {
@@ -78,7 +77,6 @@ type Request = { signal?: AbortSignal } & ({ command: string } | { edit: string 
 /** Call before anything that changes files or runs a command. Throws unless the settings or the user allow it. */
 export async function requirePermission(request: Request): Promise<void> {
     const config = readUserConfig();
-    const { allow } = config.permissions;
     if (!isTrusted(config, workspaceRoot())) {
         throw new Error(
             `Refused: the user has not trusted this folder, so it is read-only. They can add it to trustedFolders in ${userConfigFile()}. ${NO_WORKAROUND}`,
@@ -90,6 +88,7 @@ export async function requirePermission(request: Request): Promise<void> {
     }
     if (mode === "bypassPermissions") return;
 
+    const { allow } = permissionsFor(config, workspaceRoot());
     const isCommand = "command" in request;
     if (isCommand ? isAllowed(request.command, allow) : mode === "acceptEdits") return;
 
@@ -122,5 +121,7 @@ export async function confirmTrust(): Promise<void> {
         }
         addTrustedFolder(folder);
     }
-    process.stdout.write(`Permission mode: ${await currentMode(config)} (settings: ${userConfigFile()})\n`);
+    const { project } = permissionsFor(config, folder);
+    const rules = project ? `, project rules: ${project}` : "";
+    process.stdout.write(`Permission mode: ${await currentMode(config)} (settings: ${userConfigFile()}${rules})\n`);
 }

@@ -47,14 +47,34 @@ The AI works in one folder, the workspace. Name it when starting the built serve
 pnpm start C:/path/to/project --mode plan
 ```
 
+## Files and folders
+
+What the server creates, where `~` is your home folder (`C:\Users\<you>` on Windows) and `<temp>` is the system's temporary folder (`%TEMP%` on Windows):
+
+```text
+~/.config/remote-harness/
+    remote-harness.json          your settings (see Permissions)
+    service.json                 the server's secret, keep it private
+
+~/.local/share/remote-harness/
+    remote-harness.db            database
+    log/                         empty for now
+    tmp/                         files being written, before they are swapped into place
+    projects/<folder>-<hash>/    one for each workspace
+        snapshots/               undo copies for restore_file (up to 200, or 500 MB)
+        tasks/                   a record of each running command
+
+<temp>/remote-harness-output/    command output too long for one reply (old files are cleared after a day)
+<temp>/remote-harness-<random>/  database migrations, removed once they have run
+```
+
+- `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, if set, replace `~/.config` and `~/.local/share`.
+- The server keeps nothing of its own in the workspace. Files appear there when the AI writes or moves one, or a command makes one.
+- If the workspace is on another drive than your home folder, a file being written has a short-lived `.<name>.<id>.tmp` beside it.
+
 ## Permissions
 
-Everything the server keeps is in your home folder, not in your projects:
-
-- `~/.config/codemcp/`: `codemcp.json` (your settings) and `service.json` (the server's secret)
-- `~/.local/share/codemcp/`: the database, and each project's undo snapshots and running commands
-
-Your settings are in `codemcp.json`, created on first run:
+Your settings are in `remote-harness.json`, created on first run:
 
 ```json
 {
@@ -62,7 +82,12 @@ Your settings are in `codemcp.json`, created on first run:
         "defaultMode": "manual",
         "allow": ["Bash(git status)", "Bash(git log *)"]
     },
-    "trustedFolders": ["C:/path/to/project"]
+    "trustedFolders": ["C:/path/to/project"],
+    "projects": {
+        "C:/path/to/project": {
+            "permissions": { "defaultMode": "acceptEdits", "allow": ["Bash(pnpm test)"] }
+        }
+    }
 }
 ```
 
@@ -75,6 +100,7 @@ Your settings are in `codemcp.json`, created on first run:
 
 - Reading and searching inside the workspace never ask. The file tools cannot leave it.
 - A folder that is not trusted is read-only. The server asks about it when it starts.
+- `permissions` applies in every trusted folder. An entry under `projects` (a full path) adds rules for that folder and the folders inside it: its `defaultMode` replaces the global one, and its `allow` adds to it. If several entries match, only the closest counts. An entry does not trust the folder.
 - `allow` lists commands that run without asking: exact, or ending in ` *` for any arguments. A command that chains or redirects (`;`, `&&`, `|`, `>`, `$(...)`) only matches a rule that spells it out.
 - You answer questions in the server's terminal, under both `pnpm start` and `pnpm dev`.
 - `--mode <mode>` picks the mode for one run, and `m` + Enter goes round `manual`, `acceptEdits` and `plan` while the server runs. Both override `defaultMode` until the server stops.

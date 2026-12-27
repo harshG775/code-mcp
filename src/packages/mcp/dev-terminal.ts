@@ -6,7 +6,7 @@ import { MODES } from "./lib/user-config";
 /** Gives `vp dev` the permission prompts and keys of the built server, and takes the mode from `--mode`. */
 export function permissionTerminal(): Plugin {
     return {
-        name: "codemcp:terminal",
+        name: "remote-harness:terminal",
         apply: "serve",
         configureServer(server) {
             const mode = MODES.find((name) => name === server.config.mode);

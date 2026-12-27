@@ -1,6 +1,6 @@
 {
     "bundler": "vite",
-    "projectName": "code-mcp-poc-server-gui",
+    "projectName": "remote-harness",
     "mode": "file-router",
     "typescript": true,
     "packageManager": "pnpm",

@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { runGit } from "./git";
 
-const SKIPPED_DIRS = new Set(["node_modules", ".git", ".codemcp"]);
+const SKIPPED_DIRS = new Set(["node_modules", ".git", ".remote-harness"]);
 
 /** Every file under `cwd`, for folders git does not list: outside a repo, or ignored and asked for by name. */
 async function walk(cwd: string, prefix = ""): Promise<string[]> {

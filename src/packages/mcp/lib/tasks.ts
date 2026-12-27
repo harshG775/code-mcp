@@ -49,14 +49,14 @@ export type Task = {
 };
 
 // On globalThis so a dev reload does not lose track of running commands.
-const state = globalThis as typeof globalThis & { __codemcpTasks?: Map<string, Task> };
+const state = globalThis as typeof globalThis & { __remoteHarnessTasks?: Map<string, Task> };
 
 function allTasks(): Map<string, Task> {
-    if (!state.__codemcpTasks) {
-        state.__codemcpTasks = new Map();
+    if (!state.__remoteHarnessTasks) {
+        state.__remoteHarnessTasks = new Map();
         stopTasksOnShutdown();
     }
-    return state.__codemcpTasks;
+    return state.__remoteHarnessTasks;
 }
 
 function collect(task: Task, text: string) {

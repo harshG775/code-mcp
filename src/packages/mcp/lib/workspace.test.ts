@@ -7,7 +7,7 @@ describe("workspace guards", () => {
     });
 
     it("hides env files and server data, but not env templates", async () => {
-        for (const file of [".env", ".codemcp/.config/codemcp/service.json"]) {
+        for (const file of [".env", ".remote-harness/.config/remote-harness/service.json"]) {
             expect(await isSecret(await resolveInWorkspace(file))).toBe(true);
         }
         expect(await isSecret(await resolveInWorkspace(".env.example"))).toBe(false);

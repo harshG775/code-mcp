@@ -12,8 +12,8 @@ import { createMcpServer } from "../server";
 
 const handler = createMcpHandler(createMcpServer);
 const home = process.cwd();
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "codemcp-test-")));
-const configHome = mkdtempSync(path.join(tmpdir(), "codemcp-config-"));
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-harness-test-")));
+const configHome = mkdtempSync(path.join(tmpdir(), "remote-harness-config-"));
 
 type Reply = { result: { content: { text: string }[]; isError?: boolean } };
 
@@ -50,9 +50,9 @@ beforeAll(() => {
     // These tests are about the tools themselves, so nothing is asked. Permissions have their own tests.
     process.env.XDG_CONFIG_HOME = configHome;
     process.env.XDG_DATA_HOME = path.join(configHome, "data");
-    mkdirSync(path.join(configHome, "codemcp"));
+    mkdirSync(path.join(configHome, "remote-harness"));
     writeFileSync(
-        path.join(configHome, "codemcp/codemcp.json"),
+        path.join(configHome, "remote-harness/remote-harness.json"),
         JSON.stringify({ permissions: { defaultMode: "bypassPermissions" }, trustedFolders: [root] }),
     );
     process.chdir(root);
@@ -218,7 +218,7 @@ describe("changing files", () => {
     it("blocks protected and secret files", async () => {
         put(".env", "SECRET=1");
         put("key.pem", "SECRET=1");
-        for (const name of [".env", "key.pem", ".codemcp/x"]) {
+        for (const name of [".env", "key.pem", ".remote-harness/x"]) {
             expect(await call("read_file", { file_path: name })).toContain("blocked");
         }
         for (const name of [".git/hooks/x", ".claude/settings.local.json", ".claude/commands/x.md", ".mcp.json"]) {
@@ -238,7 +238,7 @@ describe("reading and searching", () => {
     });
 
     it("finds hidden files, and ignored ones only when asked for by path", async () => {
-        put(".gitignore", "node_modules\n.codemcp\n");
+        put(".gitignore", "node_modules\n.remote-harness\n");
         put(".github/ci.yml", "needle");
         put("node_modules/dep/index.js", "needle");
         expect(await call("glob", { pattern: "**/*.{yml,js}" })).toBe(".github/ci.yml");

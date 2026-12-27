@@ -21,11 +21,11 @@ type Message = { id: string } & (
 const read = (event: unknown) => (event as { data: Message }).data;
 
 // Kept on globalThis: when Vite restarts it loads this file again, and two listeners would ask everything twice.
-const globals = globalThis as { codemcpStopServing?: () => void };
+const globals = globalThis as { remoteHarnessStopServing?: () => void };
 
 /** Answers the other threads from this one, in place of any earlier call. */
 export function serveTerminal(terminal: Terminal): BroadcastChannel {
-    globals.codemcpStopServing?.();
+    globals.remoteHarnessStopServing?.();
     const channel = new BroadcastChannel(CHANNEL);
     const open = new Map<string, AbortController>();
     let stopped = false;
@@ -50,7 +50,7 @@ export function serveTerminal(terminal: Terminal): BroadcastChannel {
         send({ id, type: "answer", answer });
     };
     channel.unref();
-    globals.codemcpStopServing = () => {
+    globals.remoteHarnessStopServing = () => {
         // Whoever asked is gone: drop their questions, so that none is left waiting in front of the new ones.
         stopped = true;
         for (const controller of open.values()) controller.abort();

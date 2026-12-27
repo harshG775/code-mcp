@@ -1,51 +1,54 @@
-Welcome to your new TanStack Start app!
+# Remote Harness
 
-# Architecture
+Lets web AI apps such as Claude, ChatGPT and Gemini work in a folder on your own computer. The AI app runs the loop; this server gives it tools for files, search, git and commands, with your permission.
+
+## Architecture
 
 ```mermaid
 flowchart LR
     ai["<b>AI app</b><br/>Claude, OpenCode"]
-    gui["<b>Your GUI</b><br/>Watch and approve"]
+    gui["<b>Web app</b><br/>apps/web"]
 
-    subgraph server["Your server"]
+    subgraph server["apps/server"]
         mcp["/mcp: tools"]
-        api["/api: control"]
+        api["/api: typed API"]
     end
 
-    ai -- MCP --> mcp
-    gui <-- "HTTP + events" --> api
+    core["<b>packages/core</b><br/>tools and permissions"]
 
-    classDef client fill:#1a1a1a,stroke:#555,color:#eee
-    classDef route fill:#3c3489,stroke:#afa9ec,color:#cecbf6
-    class ai,gui client
-    class mcp,api route
-    style server fill:#085041,stroke:#5dcaa5,color:#9fe1cb
+    ai -- MCP --> mcp
+    gui -- HTTP --> api
+    server --> core
 ```
 
-This is the planned design. Today `/mcp` has file, search, git and shell tools (no login yet); `/api`, the GUI and events are not built yet.
+Under `pnpm dev` both run in one Vite process: the web app reloads in the browser, and a change to the server applies to the next request without a restart. Either way, the browser gets only the web app's own files, and reaches the workspace through `/api`.
 
-# Getting Started
+| Folder          | Holds                                                                   |
+| --------------- | ----------------------------------------------------------------------- |
+| `apps/server`   | The Hono server: `/mcp`, the API for the web app, and the built web app |
+| `apps/web`      | The web app: React, Vite and TanStack Router                            |
+| `packages/core` | The MCP tools, permissions, settings, tool call records and `purge`     |
+| `packages/db`   | The database, its tables and migrations                                 |
 
-To run this application:
+So far the web app only shows the workspace and permission mode. There is no login yet, so the server answers this computer only, and web AI apps cannot reach it.
+
+## Getting started
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev                # the web app and the server on http://127.0.0.1:3000
+pnpm dev --mode plan    # the same, starting in a permission mode
 ```
-
-# Building For Production
-
-To build this application for production:
 
 ```bash
 pnpm build
-```
-
-The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project.
-
-```bash
+pnpm start      # the server and the built web app on http://127.0.0.1:3000
 pnpm start C:/path/to/project --mode plan
 ```
+
+The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project. To change the port, set `PORT` for the built server, or use `pnpm dev --port <n>`.
+
+`vp test` runs the tests, and `vp check` formats, lints and type checks.
 
 ## Command line
 
@@ -131,179 +134,5 @@ Your settings are in `remote-harness.json`, created on first run:
 - `allow` lists commands that run without asking: exact, or ending in ` *` for any arguments. A command that chains or redirects (`;`, `&&`, `|`, `>`, `$(...)`) only matches a rule that spells it out.
 - You answer questions in the server's terminal, under both `pnpm start` and `pnpm dev`.
 - `--mode <mode>` picks the mode for one run, and `m` + Enter goes round `manual`, `acceptEdits` and `plan` while the server runs. Both override `defaultMode` until the server stops.
-- Under `pnpm dev` the workspace is this server's own code, so a change the AI makes there reloads at once, permission checks included.
+- Under `pnpm dev` the workspace is this server's own code, so a change the AI makes there applies to the running server, permission checks included.
 - This is approval, not a sandbox: a command that runs has your full access, including to these settings.
-
-## Styling
-
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-### Removing Tailwind CSS
-
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Remove `@tailwindcss/vite` and `tailwindcss` from `package.json`
-
-## Deploy with Nitro
-
-This project uses Nitro as a generic server adapter, so it can run on any Node-compatible host.
-
-```bash
-npm run build
-node .output/server/index.mjs
-```
-
-The build output is a self-contained Node server. To deploy, push the `.output/` directory to your host (Render, Fly.io, your own VPS, etc.) and run the server command above.
-
-For host-specific presets (Vercel, Netlify, Cloudflare, AWS Lambda, etc.) and tuning, see https://v3.nitro.build/deploy.
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
-
-export const Route = createRootRoute({
-    head: () => ({
-        meta: [
-            { charSet: "utf-8" },
-            { name: "viewport", content: "width=device-width, initial-scale=1" },
-            { title: "My App" },
-        ],
-    }),
-    shellComponent: ({ children }) => (
-        <html lang="en">
-            <head>
-                <HeadContent />
-            </head>
-            <body>
-                <header>
-                    <nav>
-                        <Link to="/">Home</Link>
-                        <Link to="/about">About</Link>
-                    </nav>
-                </header>
-                {children}
-                <Scripts />
-            </body>
-        </html>
-    ),
-});
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from "@tanstack/react-start";
-
-const getServerTime = createServerFn({
-    method: "GET",
-}).handler(async () => {
-    return new Date().toISOString();
-});
-
-// Use in a component
-function MyComponent() {
-    const [time, setTime] = useState("");
-
-    useEffect(() => {
-        getServerTime().then(setTime);
-    }, []);
-
-    return <div>Server time: {time}</div>;
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from "@tanstack/react-router";
-import { json } from "@tanstack/react-start";
-
-export const Route = createFileRoute("/api/hello")({
-    server: {
-        handlers: {
-            GET: () => json({ message: "Hello, World!" }),
-        },
-    },
-});
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/people")({
-    loader: async () => {
-        const response = await fetch("https://swapi.dev/api/people");
-        return response.json();
-    },
-    component: PeopleComponent,
-});
-
-function PeopleComponent() {
-    const data = Route.useLoaderData();
-    return (
-        <ul>
-            {data.results.map((person) => (
-                <li key={person.name}>{person.name}</li>
-            ))}
-        </ul>
-    );
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).

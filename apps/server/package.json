@@ -1,0 +1,19 @@
+{
+    "name": "@remote-harness/server",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "exports": {
+        "./app": "./src/app.ts"
+    },
+    "dependencies": {
+        "@hono/node-server": "^2.2.0",
+        "@libsql/client": "^0.18.0",
+        "@modelcontextprotocol/server": "^2.6.0",
+        "@remote-harness/core": "workspace:*",
+        "@remote-harness/db": "workspace:*",
+        "better-auth": "^1.7.32",
+        "hono": "^5.0.6",
+        "zod": "^4.3.6"
+    }
+}

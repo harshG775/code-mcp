@@ -1,0 +1,13 @@
+{
+    "name": "@remote-harness/core",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "exports": {
+        "./*": "./src/*.ts"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/server": "^2.6.0",
+        "zod": "^4.3.6"
+    }
+}

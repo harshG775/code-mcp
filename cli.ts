@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const server = new URL(".output/server/index.mjs", import.meta.url);
+const server = new URL("apps/server/dist/index.mjs", import.meta.url);
 
 if (!existsSync(server)) {
     const project = fileURLToPath(new URL(".", import.meta.url));

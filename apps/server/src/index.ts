@@ -1,5 +1,5 @@
 // First: it moves to the workspace folder, or runs `purge` and stops, before anything uses the current folder.
-import "./start-arguments";
+import { withTunnel } from "./start-arguments";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -23,8 +23,9 @@ const publicPort = Number(process.env.PUBLIC_PORT) || 3001;
 const server = serve({ fetch: app.fetch, hostname, port }, () => {
     process.stdout.write(`Listening on http://${hostname}:${port}\n`);
     start();
-    void openPublicAccess(publicPort)
-        .then((tunnel) => tunnel && process.stdout.write(`\nTunnel: ${tunnel.url} (refused until there is a login)\n`))
+    if (!withTunnel) return;
+    void openPublicAccess(publicPort, web)
+        .then(({ mcpUrl, loginUrl }) => process.stdout.write(`\nMCP: ${mcpUrl}\nLogin: ${loginUrl}\n`))
         .catch((error: Error) => process.stdout.write(`\nTunnel failed: ${error.message}\n`));
 });
 server.on("error", (error) => {

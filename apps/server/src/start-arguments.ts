@@ -9,6 +9,7 @@ import { purgeCommand } from "@remote-harness/core/purge-command";
 
 const USAGE = `cli.ts [folder]             let an AI app work in a folder (default: this one)
 cli.ts [folder] --mode <m>  ${MODES.join(", ")}
+cli.ts tunnel [folder]      also open a public address, which asks for a sign-in
 cli.ts purge [days | '*']   delete old undo copies and tool call records
 `;
 
@@ -27,7 +28,9 @@ function parse() {
 }
 
 const { values, positionals } = parse();
-const [folder, ...extra] = positionals;
+// A folder of that name is given as ./tunnel.
+export const withTunnel = positionals[0] === "tunnel";
+const [folder, ...extra] = withTunnel ? positionals.slice(1) : positionals;
 if (values.help) {
     process.stdout.write(USAGE);
     process.exit(0);

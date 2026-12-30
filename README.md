@@ -45,6 +45,7 @@ pnpm dev --mode plan    # the same, starting in a permission mode
 pnpm build
 pnpm start      # the server and the built web app on http://127.0.0.1:3000
 pnpm start C:/path/to/project --mode plan
+pnpm start tunnel   # also a public address, see Tunnel
 ```
 
 The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project. To change the port, set `PORT` for the built server, or use `pnpm dev --port <n>`.
@@ -53,13 +54,16 @@ The AI works in one folder, the workspace. Name it when starting the built serve
 
 ## Tunnel
 
-`pnpm start` can open a public address. **Nothing can be done through it yet:** there is no login, so every request to it is refused. `/mcp` stays reachable from this computer only.
+`pnpm start tunnel` also opens a public address, through OpenTunnel unless you choose otherwise, and prints two links:
 
-Choose the provider in `remote-harness.json` (see [Permissions](#permissions)):
+- `MCP:` the address to add to your AI app, which then asks you to sign in.
+- `Login:` opens the dashboard.
 
-```json
-{ "tunnel": "opentunnel" }
-```
+Both ask for the access code, which is part of the `Login:` link. It is new on every start, unless you set `LOGIN_CODE` (at least 16 characters). Whoever has the code can connect an app, and through it work in your folder as your permission mode allows. Changing the address means connecting your apps again.
+
+Apps that cannot use Client ID Metadata Documents need `OAUTH_ALLOW_DCR=1`. This lets anyone register a client, though they still need your code to get a token.
+
+To use your own domain, set `tunnel` in `remote-harness.json` (see [Permissions](#permissions)):
 
 ```json
 { "tunnel": "cloudflare", "serverUrl": "https://mcp.example.com" }
@@ -68,9 +72,9 @@ Choose the provider in `remote-harness.json` (see [Permissions](#permissions)):
 - `opentunnel` needs no setup: opentunnel.xyz assigns the address, and TLS ends on your computer. It keeps its key in `~/.local/share/opentunnel/remote-harness/`.
 - `cloudflare` is for your own domain, and Cloudflare decrypts the traffic on its servers. `cloudflared` is downloaded on first use if it isn't installed. Create a tunnel in the Cloudflare dashboard, route your hostname to `http://127.0.0.1:3001`, and set the tunnel's token as `TUNNEL_TOKEN` when starting the server.
 
-The tunnel leads to port 3001 (`PUBLIC_PORT`), never to port 3000: a tunneled request looks like a local one, so anyone could use the tools.
+The tunnel leads to port 3001 (`PUBLIC_PORT`), which asks who is calling. Never point it at port 3000: that one has no login.
 
-`pnpm dev` opens no tunnel.
+`pnpm start` and `pnpm dev` open no tunnel. A workspace folder called `tunnel` is started as `./tunnel`.
 
 ## Command line
 

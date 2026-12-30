@@ -10,7 +10,8 @@ import { workspaceRoot } from "@remote-harness/core/mcp/lib/workspace";
 import { createMcpServer } from "@remote-harness/core/mcp/server";
 import { Hono } from "hono";
 
-const mcp = createMcpHandler(createMcpServer);
+export const mcp = createMcpHandler(createMcpServer);
+export const status = async () => ({ workspace: workspaceRoot(), permissions: await describePermissions() });
 
 // Nothing here has a login, so only this computer's own pages and programs may call. The Host check stops a website
 // that points its own name at this computer.
@@ -24,7 +25,7 @@ const local = new Hono({ strict: false }).use(async (c, next) => {
 
 export const app = local
     .all("/mcp", (c) => mcp.fetch(c.req.raw))
-    .get("/api/status", async (c) => c.json({ workspace: workspaceRoot(), permissions: await describePermissions() }));
+    .get("/api/status", async (c) => c.json(await status()));
 
 /** The web app gets its typed client from this. */
 export type AppType = typeof app;

@@ -23,12 +23,13 @@ flowchart LR
 
 Under `pnpm dev` both run in one Vite process: the web app reloads in the browser, and a change to the server applies to the next request without a restart. Either way, the browser gets only the web app's own files, and reaches the workspace through `/api`.
 
-| Folder          | Holds                                                                   |
-| --------------- | ----------------------------------------------------------------------- |
-| `apps/server`   | The Hono server: `/mcp`, the API for the web app, and the built web app |
-| `apps/web`      | The web app: React, Vite and TanStack Router                            |
-| `packages/core` | The MCP tools, permissions, settings, tool call records and `purge`     |
-| `packages/db`   | The database, its tables and migrations                                 |
+| Folder            | Holds                                                                   |
+| ----------------- | ----------------------------------------------------------------------- |
+| `apps/server`     | The Hono server: `/mcp`, the API for the web app, and the built web app |
+| `apps/web`        | The web app: React, Vite and TanStack Router                            |
+| `packages/core`   | The MCP tools, permissions, settings, tool call records and `purge`     |
+| `packages/db`     | The database, its tables and migrations                                 |
+| `packages/tunnel` | The public address: one file per tunnel provider                        |
 
 So far the web app only shows the workspace and permission mode. There is no login yet, so the server answers this computer only, and web AI apps cannot reach it.
 
@@ -49,6 +50,27 @@ pnpm start C:/path/to/project --mode plan
 The AI works in one folder, the workspace. Name it when starting the built server, or leave it out to use the folder you start from. `pnpm dev` always uses this project. To change the port, set `PORT` for the built server, or use `pnpm dev --port <n>`.
 
 `vp test` runs the tests, and `vp check` formats, lints and type checks.
+
+## Tunnel
+
+`pnpm start` can open a public address. **Nothing can be done through it yet:** there is no login, so every request to it is refused. `/mcp` stays reachable from this computer only.
+
+Choose the provider in `remote-harness.json` (see [Permissions](#permissions)):
+
+```json
+{ "tunnel": "opentunnel" }
+```
+
+```json
+{ "tunnel": "cloudflare", "serverUrl": "https://mcp.example.com" }
+```
+
+- `opentunnel` needs no setup: opentunnel.xyz assigns the address, and TLS ends on your computer. It keeps its key in `~/.local/share/opentunnel/remote-harness/`.
+- `cloudflare` is for your own domain, and Cloudflare decrypts the traffic on its servers. `cloudflared` is downloaded on first use if it isn't installed. Create a tunnel in the Cloudflare dashboard, route your hostname to `http://127.0.0.1:3001`, and set the tunnel's token as `TUNNEL_TOKEN` when starting the server.
+
+The tunnel leads to port 3001 (`PUBLIC_PORT`), never to port 3000: a tunneled request looks like a local one, so anyone could use the tools.
+
+`pnpm dev` opens no tunnel.
 
 ## Command line
 

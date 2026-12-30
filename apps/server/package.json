@@ -12,6 +12,7 @@
         "@modelcontextprotocol/server": "^2.6.0",
         "@remote-harness/core": "workspace:*",
         "@remote-harness/db": "workspace:*",
+        "@remote-harness/tunnel": "workspace:*",
         "better-auth": "^1.7.32",
         "hono": "^5.0.6",
         "zod": "^4.3.6"

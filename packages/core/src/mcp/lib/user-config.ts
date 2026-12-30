@@ -16,6 +16,7 @@ const allow = z.array(z.string().regex(/^Bash\(.+\)$/, 'A rule looks like "Bash(
 
 const configSchema = z.strictObject({
     serverUrl: z.url().optional(),
+    tunnel: z.enum(["opentunnel", "cloudflare"]).optional(),
     permissions: z
         .strictObject({
             defaultMode: mode.default("manual"),

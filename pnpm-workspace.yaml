@@ -4,11 +4,17 @@ allowBuilds:
 packages:
     - "apps/*"
     - "packages/*"
-onlyBuiltDependencies:
-    - esbuild
-    - lightningcss
 catalog:
     vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
     vite-plus: 1.12.0
 overrides:
     vite@*: "catalog:"
+permissions:
+  "@tanstack/devtools-vite":
+    skills: true
+  "@tanstack/react-router":
+    skills: [migrate-from-react-router, react-router, router-query]
+  "@tanstack/router-plugin":
+    skills: true
+  drizzle-kit:
+    skills: true
